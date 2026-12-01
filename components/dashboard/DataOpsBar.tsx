@@ -102,7 +102,7 @@ function ActionButton({
   );
 }
 
-export function DataOpsBar({ lastUpdated }: { lastUpdated: LastUpdated }) {
+export function DataOpsBar({ lastUpdated, month }: { lastUpdated: LastUpdated; month: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -121,7 +121,7 @@ export function DataOpsBar({ lastUpdated }: { lastUpdated: LastUpdated }) {
         <ActionButton
           label="💰 עדכון תקציב שנוצל"
           busyLabel="מעדכן..."
-          endpoint="/api/import/budget"
+          endpoint={`/api/import/budget?month=${encodeURIComponent(month)}`}
           busy={busy}
           onStart={() => setBusy(true)}
           onDone={handleDone}

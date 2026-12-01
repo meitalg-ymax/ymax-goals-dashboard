@@ -9,9 +9,26 @@ import { parseDailyBudgetSheet, fetchLegacyFallbackBudget, type BudgetRow } from
 // since it's shared "anyone with the link can view".
 export const maxDuration = 30;
 
-function currentMonthStart(): string {
-  const now = new Date();
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
+const MONTH_PATTERN = /^(\d{4})-(\d{2})$/;
+
+function monthKey(d: Date): string {
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+// The "as of" moment to read a month's numbers at: now for the current month,
+// the month's last day for a past month (so the parser reads that month's
+// divider block and its final filled day, and the legacy fallback opens that
+// month's tab). Lets the dashboard button refresh whichever month is being
+// viewed -- confirmed need 2026-12-01: on the 1st, November's final day (30/11)
+// only lands in the tracker after the month has rolled over, so a
+// current-month-only import never wrote November's closing number.
+function asOfForMonth(month: string | undefined, now: Date): Date {
+  if (!month || month === monthKey(now)) return now;
+  const m = MONTH_PATTERN.exec(month);
+  if (!m) throw new Error(`חודש לא תקין: ${month}`);
+  const lastDay = new Date(Date.UTC(Number(m[1]), Number(m[2]), 0, 23, 59, 59));
+  if (lastDay.getTime() > now.getTime()) throw new Error(`אי אפשר לעדכן תקציב לחודש עתידי (${month})`);
+  return lastDay;
 }
 
 async function fetchAndParseBudgetSheet(sheetId: string, gid: string, now: Date) {
@@ -22,14 +39,14 @@ async function fetchAndParseBudgetSheet(sheetId: string, gid: string, now: Date)
   return parseDailyBudgetSheet(csvText, now);
 }
 
-async function runBudgetImport() {
+async function runBudgetImport(requestedMonth?: string) {
   const sheetId = process.env.BUDGET_SHEET_ID;
   const gid = process.env.BUDGET_SHEET_GID;
   if (!sheetId || !gid) {
     throw new Error("BUDGET_SHEET_ID / BUDGET_SHEET_GID לא מוגדרים בסביבה");
   }
 
-  const now = new Date();
+  const now = asOfForMonth(requestedMonth, new Date());
   // Google's CSV export occasionally comes back truncated mid-row (confirmed
   // 2026-09-17: one cron run silently froze 4 of 5 divisions at yesterday's
   // value because their columns fell past where the response cut off) --
@@ -64,7 +81,7 @@ async function runBudgetImport() {
     }
   }
 
-  const month = currentMonthStart();
+  const month = `${monthKey(now)}-01`;
 
   const supabase = createServiceClient();
   // updated_at only defaults to now() on INSERT -- an upsert that hits an
@@ -73,7 +90,7 @@ async function runBudgetImport() {
   // explicitly here or the "last updated" badge freezes at whenever the row
   // was first created (confirmed real bug 2026-08-23: budget kept
   // refreshing but the shown date never moved).
-  const nowIso = now.toISOString();
+  const nowIso = new Date().toISOString();
   const { error } = await supabase.from("manual_entries").upsert(
     rows.map((r) => ({
       kind: "rapid_actual" as const,
@@ -90,9 +107,10 @@ async function runBudgetImport() {
   return { month, divisionsUpdated: rows.length, rows };
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
-    const result = await runBudgetImport();
+    const month = new URL(request.url).searchParams.get("month") ?? undefined;
+    const result = await runBudgetImport(month);
     return NextResponse.json({ status: "ok", ...result });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -108,7 +126,15 @@ export async function GET(request: Request) {
 
   try {
     const result = await runBudgetImport();
-    return NextResponse.json({ status: "ok", ...result });
+    // First days of a month: the previous month's last day(s) only get filled
+    // in the tracker after the rollover, so close out that month too.
+    const today = new Date();
+    let previousMonth: Awaited<ReturnType<typeof runBudgetImport>> | null = null;
+    if (today.getUTCDate() <= 3) {
+      const prev = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1));
+      previousMonth = await runBudgetImport(monthKey(prev));
+    }
+    return NextResponse.json({ status: "ok", ...result, previousMonth });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ status: "error", error: message }, { status: 500 });
