@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { parseRapidDynamicSalesReport, applyRapidSalesImport } from "@/lib/imports/rapidSales";
+import { applyWhiteBreakdown } from "@/lib/imports/rapidWhite";
 
 // Automatic כסף ראפיד import: Rapid emails "דו"ח מכירות אווטומאטי"
 // (DynamicReport_*.xlsx, ~10:00, month-to-date through yesterday) to
@@ -25,6 +26,15 @@ export async function POST(request: Request) {
     const supabase = createServiceClient();
     const result = await applyRapidSalesImport(supabase, parsed);
 
+    // YMAX PRO WHITE by channel (phone match against Zoho closings) -- a
+    // side table; its failure is reported but never fails the main import.
+    let white: unknown = null;
+    try {
+      white = await applyWhiteBreakdown(supabase, buffer);
+    } catch (err) {
+      white = { error: err instanceof Error ? err.message : String(err) };
+    }
+
     return NextResponse.json({
       status: "ok",
       month: result.month,
@@ -33,6 +43,7 @@ export async function POST(request: Request) {
       divisionsUpdated: result.divisionsUpdated,
       branchesWritten: result.branchesWritten,
       unmapped: parsed.unmapped,
+      white,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

@@ -1,3 +1,4 @@
+import type { WhiteBreakdownRow } from "@/lib/imports/rapidWhite";
 import { createClient } from "@/lib/supabase/server";
 import { DIVISIONS, BRANCHES, CHANNELS, type Division, type Branch, type Channel } from "@/lib/zoho/transform";
 import { workDaysBetween } from "@/lib/zoho/dateRanges";
@@ -129,6 +130,9 @@ export type DashboardData = {
   rapidRepRevenueByBranch: Record<Branch, Record<string, number>>;
   repDivisionMetrics: RepDivisionMetricRow[];
   rapidRepDivisionRevenue: RapidRepDivisionRow[];
+  // YMAX PRO WHITE split by funnel channel vs. ספה ושדרוגים -- null until
+  // the daily Rapid email import has written it for this month.
+  whiteBreakdown: WhiteBreakdownRow[] | null;
 };
 
 const REFERRALS_CATEGORY = "ירוקים (הפניות)";
@@ -175,6 +179,7 @@ export async function getDashboardData(month?: string): Promise<DashboardData> {
     { data: repDivisionRows },
     { data: rapidRepDivisionRows },
     { data: syncRunRows },
+    { data: whiteRows },
   ] = await Promise.all([
     supabase.from("zoho_metrics").select("division, metric, value, as_of").eq("month", monthStart),
     supabase.from("zoho_invalid_lead_reasons").select("division, reason, count").eq("month", monthStart),
@@ -203,6 +208,8 @@ export async function getDashboardData(month?: string): Promise<DashboardData> {
       .eq("status", "success")
       .order("finished_at", { ascending: false })
       .limit(1),
+    // Missing table (migration 0015 not applied yet) just yields no rows.
+    supabase.from("rapid_white_breakdown").select("channel, customers, amount").eq("month", monthStart),
   ]);
 
   const divisions = Object.fromEntries(
@@ -462,6 +469,13 @@ export async function getDashboardData(month?: string): Promise<DashboardData> {
       metric: r.metric as string,
       value: Number(r.value),
     })),
+    whiteBreakdown: whiteRows?.length
+      ? whiteRows.map((r) => ({
+          channel: r.channel as WhiteBreakdownRow["channel"],
+          customers: Number(r.customers),
+          amount: Number(r.amount),
+        }))
+      : null,
     rapidRepDivisionRevenue: (rapidRepDivisionRows ?? []).map((r) => ({
       branch: r.branch as Branch,
       rep: r.rep as string,

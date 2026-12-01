@@ -20,6 +20,8 @@
 const CATEGORY_TO_DIVISION = {
   "YMAX PRO הסרת שיער": "ymax",
   "YMAX הסרת שיער פנים": "ymax",
+  // New category from 2026-11 -- belongs to ymax (confirmed with Meital 2026-11-19).
+  "YMAX PRO WHITE": "ymax",
   "הסרת שיער גוף PRO": "body",
   "הסרת שיער גוף": "body",
   "טיפולים טכנולוגיים": "tech",

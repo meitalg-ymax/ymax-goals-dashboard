@@ -3,6 +3,7 @@ import { formatCurrency, formatNumber } from "@/lib/metrics/format";
 import { calcLeadsKadav, calcWorkdayKadav } from "@/lib/metrics/pacing";
 import { StageBlock, MoneyOutcome } from "@/components/dashboard/KadavRow";
 import { FunnelShape } from "@/components/dashboard/FunnelShape";
+import type { WhiteBreakdownRow } from "@/lib/imports/rapidWhite";
 
 function pct(numerator: number, denominator: number): string {
   if (denominator <= 0) return "—";
@@ -17,6 +18,7 @@ export function DivisionRealCard({
   rapidActuals,
   spaUpgradesActual,
   referralsActual,
+  whiteBreakdown,
   daysElapsed,
   daysInMonth,
   workDaysElapsed,
@@ -29,6 +31,7 @@ export function DivisionRealCard({
   rapidActuals: Record<string, number>;
   spaUpgradesActual: number;
   referralsActual?: number | null;
+  whiteBreakdown?: WhiteBreakdownRow[] | null;
   daysElapsed: number;
   daysInMonth: number;
   workDaysElapsed: number;
@@ -307,6 +310,7 @@ export function DivisionRealCard({
             </div>
           </div>
         </div>
+        {whiteBreakdown && <WhiteTile rows={whiteBreakdown} />}
       </div>
 
       <div>
@@ -366,6 +370,43 @@ export function DivisionRealCard({
         יעוץ/עסקה&quot;, סטטוס ליד = נסגרה עסקה. <strong style={{ color: "var(--ink)" }}>ירוקים (הפניות):</strong> מדווח
         כלל-חברתי בלבד, לא מחולק לפי חטיבה — ר&apos; מבט כללי. מתעדכן אוטומטית כל יום.
       </p>
+    </div>
+  );
+}
+
+const WHITE_LABELS: Record<WhiteBreakdownRow["channel"], string> = {
+  paid: "מלידים ממומן",
+  organic: "מלידים אורגני",
+  mailing: "מדיוור",
+  spa: "ספה ושדרוגים",
+};
+
+// YMAX PRO WHITE -- already inside this division's money (Rapid category ->
+// ymax); this only shows where it came from. Buyers matched by phone to a
+// Zoho ymax lead closed this month take that lead's channel (that money is
+// part of the funnel revenue above); the rest is part of ספה ושדרוגים.
+function WhiteTile({ rows }: { rows: WhiteBreakdownRow[] }) {
+  const total = rows.reduce((sum, r) => sum + r.amount, 0);
+  const customers = rows.reduce((sum, r) => sum + r.customers, 0);
+  return (
+    <div className="extra-tile">
+      <span className="et-label">YMAX PRO WHITE (לבן) — מתוך הכסף של החטיבה</span>
+      <span className="et-value">{formatCurrency(total)}</span>
+      <div className="mini-stat-row">
+        {rows
+          .filter((r) => r.customers > 0 || r.channel !== "mailing")
+          .map((r) => (
+            <div className="mini-stat" key={r.channel}>
+              <div className="ms-label">{WHITE_LABELS[r.channel]}</div>
+              <div className="ms-val">{formatCurrency(r.amount)}</div>
+              <div className="ms-label">{formatNumber(r.customers)} לקוחות</div>
+            </div>
+          ))}
+      </div>
+      <span className="et-note">
+        {formatNumber(customers)} לקוחות. הצלבה לפי טלפון בין דו״ח ראפיד היומי ללידים שנסגרו החודש ב-Zoho (TYPE ymax); מי
+        שלא נמצאה כסגירה מליד נספרת בספה ושדרוגים
+      </span>
     </div>
   );
 }
