@@ -129,7 +129,7 @@ export function DataOpsBar({ lastUpdated, month }: { lastUpdated: LastUpdated; m
         <ActionButton
           label="🔄 רענון נתונים מ-Zoho"
           busyLabel="מעדכן..."
-          endpoint="/api/zoho-refresh"
+          endpoint={`/api/zoho-refresh?month=${encodeURIComponent(month)}`}
           busy={busy}
           onStart={() => setBusy(true)}
           onDone={handleDone}

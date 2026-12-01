@@ -9,9 +9,10 @@ import { runZohoSync } from "@/lib/zoho/sync";
 // /api/sync.
 export const maxDuration = 60;
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
-    const result = await runZohoSync("on_demand");
+    const month = new URL(request.url).searchParams.get("month") ?? undefined;
+    const result = await runZohoSync("on_demand", new Date(), month);
     return NextResponse.json({ status: "ok", result });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

@@ -1,5 +1,5 @@
 import { createServiceClient } from "@/lib/supabase/service";
-import { currentMonthToYesterday, previousMonthFull, type MonthRange } from "./dateRanges";
+import { currentMonthToYesterday, previousMonthFull, monthRangeFor, type MonthRange } from "./dateRanges";
 import {
   fetchLeadsForMonth,
   fetchInvalidLeadsForMonth,
@@ -50,7 +50,13 @@ export type SyncResult = {
 
 export async function runZohoSync(
   triggeredBy: "cron" | "on_demand",
-  today: Date = new Date()
+  today: Date = new Date(),
+  // "YYYY-MM" of the month being viewed on the dashboard (on-demand button).
+  // A past month is re-synced in full in addition to the current month --
+  // confirmed need 2026-12-01: Meital viewing November clicked refresh, but
+  // only December was synced, so November stayed at the morning cron's
+  // 1,252 while Zoho (after duplicate cleanup) was already at 1,247.
+  viewedMonth?: string
 ): Promise<SyncResult[]> {
   const supabase = createServiceClient();
 
@@ -67,7 +73,14 @@ export async function runZohoSync(
   if (triggeredBy === "cron" && today.getUTCDate() <= 3) {
     ranges.push(previousMonthFull(today));
   }
-  ranges.push(currentMonthToYesterday(today));
+  const current = currentMonthToYesterday(today);
+  if (viewedMonth && /^\d{4}-\d{2}$/.test(viewedMonth)) {
+    const viewed = monthRangeFor(viewedMonth, today);
+    if (viewed.monthStartDateTimeStr !== current.monthStartDateTimeStr && viewed.monthStartDateTimeStr < current.monthStartDateTimeStr) {
+      ranges.push(viewed);
+    }
+  }
+  ranges.push(current);
 
   const { data: run, error: runError } = await supabase
     .from("sync_runs")
