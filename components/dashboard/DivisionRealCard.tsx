@@ -19,6 +19,7 @@ export function DivisionRealCard({
   spaUpgradesActual,
   referralsActual,
   whiteBreakdown,
+  whiteHairSplit = false,
   daysElapsed,
   daysInMonth,
   workDaysElapsed,
@@ -32,6 +33,7 @@ export function DivisionRealCard({
   spaUpgradesActual: number;
   referralsActual?: number | null;
   whiteBreakdown?: WhiteBreakdownRow[] | null;
+  whiteHairSplit?: boolean;
   daysElapsed: number;
   daysInMonth: number;
   workDaysElapsed: number;
@@ -236,6 +238,18 @@ export function DivisionRealCard({
         </div>
       </div>
 
+      {whiteHairSplit && (
+        <WhiteHairSplit
+          metrics={metrics}
+          totalCoordinations={totalCoordinations}
+          totalArrivals={totalArrivals}
+          totalClosings={totalClosings}
+          totalRevenue={totalRevenueCRM}
+          workDaysElapsed={workDaysElapsed}
+          workDaysInMonth={workDaysInMonth}
+        />
+      )}
+
       <div className="extra-revenue">
         <p className="section-label" style={{ margin: 0 }}>
           הכנסות נוספות
@@ -407,6 +421,71 @@ function WhiteTile({ rows }: { rows: WhiteBreakdownRow[] }) {
         {formatNumber(customers)} לקוחות. הצלבה לפי טלפון בין דו״ח ראפיד היומי ללידים שנסגרו החודש ב-Zoho (TYPE ymax); מי
         שלא נמצאה כסגירה מליד נספרת בספה ושדרוגים
       </span>
+    </div>
+  );
+}
+
+// YMAX only: same funnel from the תיאומים stage on, split by white hair
+// (field36 "שיער לבן", marked by the coordinator) vs. everything else.
+// No leads stage -- white hair isn't known until the coordination call.
+function WhiteHairSplit({
+  metrics,
+  totalCoordinations,
+  totalArrivals,
+  totalClosings,
+  totalRevenue,
+  workDaysElapsed,
+  workDaysInMonth,
+}: {
+  metrics: DivisionMetrics;
+  totalCoordinations: number;
+  totalArrivals: number;
+  totalClosings: number;
+  totalRevenue: number;
+  workDaysElapsed: number;
+  workDaysInMonth: number;
+}) {
+  const white = {
+    coordinations: metrics.coordinations_white,
+    arrivals: metrics.arrivals_white,
+    closings: metrics.closings_white,
+    revenue: metrics.revenue_white,
+  };
+  const general = {
+    coordinations: Math.max(0, totalCoordinations - white.coordinations),
+    arrivals: Math.max(0, totalArrivals - white.arrivals),
+    closings: Math.max(0, totalClosings - white.closings),
+    revenue: Math.max(0, totalRevenue - white.revenue),
+  };
+  const kadav = (v: number) => calcWorkdayKadav(v, undefined, workDaysElapsed, workDaysInMonth);
+
+  const panel = (title: string, sub: string, v: typeof white) => (
+    <div className="subfunnel-panel">
+      <p className="subfunnel-title">
+        {title}
+        <span className="sub">{sub}</span>
+      </p>
+      <StageBlock title="תיאומים" note={`(${pct(v.coordinations, totalCoordinations)} מכלל התיאומים)`} result={kadav(v.coordinations)} />
+      <StageBlock title="הגעות" note={`(${pct(v.arrivals, v.coordinations)} מהתיאומים)`} result={kadav(v.arrivals)} />
+      <StageBlock title="סגירות" note={`(${pct(v.closings, v.arrivals)} מהמגיעות)`} result={kadav(v.closings)} />
+      <MoneyOutcome
+        title="כסף"
+        result={kadav(v.revenue)}
+        avgDealActual={v.closings > 0 ? v.revenue / v.closings : 0}
+        avgDealTarget={0}
+      />
+    </div>
+  );
+
+  return (
+    <div>
+      <p className="section-label" style={{ marginBottom: 10 }}>
+        שיער לבן מול כללי — מהשלב של תיאומים
+      </p>
+      <div className="subfunnels">
+        {panel("שיער לבן", "סומן ע״י המתאמת (סיבות אי התאמה)", white)}
+        {panel("כללי", "כל השאר", general)}
+      </div>
     </div>
   );
 }

@@ -87,7 +87,7 @@ export async function fetchLeadsForDateRange(fromDateStr: string, toDateStr: str
   return runCoqlAll(query) as Promise<LeadRow[]>;
 }
 
-export type CoordinationRow = { id: string; Lead_Source?: string; type?: string };
+export type CoordinationRow = { id: string; Lead_Source?: string; type?: string; field36?: string[] | string | null };
 
 // תיאומים (coordinations/appointments set) for the same "לידים לפי תאריך"
 // on-demand report -- field91 ("תאריך התיאום") in the picked range, over
@@ -154,12 +154,12 @@ export async function fetchInvalidLeadsForDateRange(fromDateStr: string, toDateS
   return runCoqlAll(query) as Promise<InvalidLeadRow[]>;
 }
 
-export type ArrivalRow = { id: string; Lead_Source?: string; type?: string; Lead_Status?: string; field13?: string };
+export type ArrivalRow = { id: string; Lead_Source?: string; type?: string; Lead_Status?: string; field13?: string; field36?: string[] | string | null };
 
 // Arrivals: either final outcome (not-closed or closed) counts as "showed up",
 // filtered on the meeting-time field (field13), current month to yesterday.
 export async function fetchArrivalsForMonth(range: MonthRange): Promise<ArrivalRow[]> {
-  const query = `select id, Lead_Source, type, Lead_Status, field13 from Leads where ${andAll([
+  const query = `select id, Lead_Source, type, Lead_Status, field13, field36 from Leads where ${andAll([
     `Lead_Status in ('1לא נסגר','1נסגרה עסקה')`,
     `field13 >= '${range.monthStartDateTimeStr}'`,
     `field13 <= '${range.yesterdayEndDateTimeStr}'`,
@@ -180,7 +180,7 @@ export async function fetchArrivalsForMonth(range: MonthRange): Promise<ArrivalR
 // counts every appointment SET in the range, regardless of whether the lead
 // later showed up, didn't show, or hasn't happened yet.
 export async function fetchCoordinationsForMonth(range: MonthRange): Promise<CoordinationRow[]> {
-  const query = `select id, Lead_Source, type from Leads where ${andAll([
+  const query = `select id, Lead_Source, type, field36 from Leads where ${andAll([
     `field91 >= '${range.monthStartDateTimeStr}'`,
     `field91 <= '${range.yesterdayEndDateTimeStr}'`,
   ])}`;
@@ -194,13 +194,14 @@ export type ClosingRow = {
   Lead_Status?: string;
   field_16?: string;
   field1234567?: number;
+  field36?: string[] | string | null;
 };
 
 // Closings + revenue: closed deals only, filtered on field_16 (plain date,
 // not datetime), current month to yesterday. field1234567 (סכום עסקה) is the
 // revenue figure summed over these same rows.
 export async function fetchClosingsForMonth(range: MonthRange): Promise<ClosingRow[]> {
-  const query = `select id, Lead_Source, type, Lead_Status, field_16, field1234567 from Leads where ${andAll(
+  const query = `select id, Lead_Source, type, Lead_Status, field_16, field1234567, field36 from Leads where ${andAll(
     [
       `Lead_Status = '1נסגרה עסקה'`,
       `field_16 >= '${range.monthStartDateStr}'`,

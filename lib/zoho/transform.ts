@@ -169,6 +169,18 @@ export function aggregateInvalidLeads(rows: InvalidLeadRow[]): {
   return { metrics, reasons };
 }
 
+// White hair (שיער לבן): the coordinator marks it in field36 ("סיבות אי
+// התאמה לטיפול", multiselect) when scheduling -- so it exists only from the
+// תיאומים stage on, never at the leads stage. Confirmed 2026-12-01 with
+// Meital ("בודקים שם מהשלב של תיאומים"): Nov-26 had 71 of 832 ymax
+// coordinations marked, 17 of them closed. Drives the YMAX card's
+// שיער לבן / כללי split; כללי = total minus white.
+export const WHITE_HAIR_REASON = "שיער לבן";
+export function isWhiteHair(field36: string[] | string | null | undefined): boolean {
+  if (!field36) return false;
+  return Array.isArray(field36) ? field36.includes(WHITE_HAIR_REASON) : field36.includes(WHITE_HAIR_REASON);
+}
+
 export function aggregateArrivals(rows: ArrivalRow[]): MetricRow[] {
   const out: MetricRow[] = [];
   for (const division of DIVISIONS) {
@@ -185,6 +197,7 @@ export function aggregateArrivals(rows: ArrivalRow[]): MetricRow[] {
     out.push({ division, metric: "arrivals_funded", value: funded.length });
     out.push({ division, metric: "arrivals_organic", value: organic.length });
     out.push({ division, metric: "arrivals_mailing", value: mailing.length });
+    out.push({ division, metric: "arrivals_white", value: divisionRows.filter((r) => isWhiteHair(r.field36)).length });
   }
   return out;
 }
@@ -207,6 +220,7 @@ export function aggregateCoordinations(rows: CoordinationRow[]): MetricRow[] {
     out.push({ division, metric: "coordinations_funded", value: funded.length });
     out.push({ division, metric: "coordinations_organic", value: organic.length });
     out.push({ division, metric: "coordinations_mailing", value: mailing.length });
+    out.push({ division, metric: "coordinations_white", value: divisionRows.filter((r) => isWhiteHair(r.field36)).length });
   }
   return out;
 }
@@ -230,6 +244,9 @@ export function aggregateClosingsAndRevenue(rows: ClosingRow[]): MetricRow[] {
     out.push({ division, metric: "revenue_funded", value: sum(fundedRows) });
     out.push({ division, metric: "revenue_organic", value: sum(organicRows) });
     out.push({ division, metric: "revenue_mailing", value: sum(mailingRows) });
+    const whiteRows = divisionRows.filter((r) => isWhiteHair(r.field36));
+    out.push({ division, metric: "closings_white", value: whiteRows.length });
+    out.push({ division, metric: "revenue_white", value: sum(whiteRows) });
   }
   return out;
 }

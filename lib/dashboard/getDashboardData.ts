@@ -24,6 +24,10 @@ export type DivisionMetrics = {
   revenue_funded: number;
   revenue_organic: number;
   revenue_mailing: number;
+  coordinations_white: number;
+  arrivals_white: number;
+  closings_white: number;
+  revenue_white: number;
 };
 
 const EMPTY_METRICS: DivisionMetrics = {
@@ -47,6 +51,10 @@ const EMPTY_METRICS: DivisionMetrics = {
   revenue_funded: 0,
   revenue_organic: 0,
   revenue_mailing: 0,
+  coordinations_white: 0,
+  arrivals_white: 0,
+  closings_white: 0,
+  revenue_white: 0,
 };
 
 export type InvalidReason = { reason: string; count: number };
