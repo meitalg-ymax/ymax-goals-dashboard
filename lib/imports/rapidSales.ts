@@ -91,9 +91,12 @@ export function parseRapidSalesReport(buffer: Buffer): ParsedRapidSales {
 // SalesReport hides) is dropped. Branches come as BranchId only, mapped
 // below by matching those same per-branch totals.
 //
-// Consultants (SalesMembers) are user GUIDs, not names, so this format
-// can't feed the per-rep tables -- hasReps=false leaves them as the last
-// SalesReport upload wrote them instead of overwriting with GUIDs.
+// Consultants (SalesMembers): the original 10:00 email carries user GUIDs,
+// which can't feed the per-rep tables -- hasReps=false then leaves them as
+// they were. Since 2026-12-02 Rapid also sends a ~10:04 copy whose
+// SalesMembers holds the consultant names, spelled exactly like
+// SalesReport's "צוות מכירות" column, so that copy updates the per-rep
+// tables too. Detection is per file: any GUID-looking value => no reps.
 const DYNAMIC_BRANCH_NAMES: Record<string, string> = {
   "1": 'יפה מקסימוב ראשל"צ',
   "2": 'יפה מקסימוב ר"ג',
@@ -116,6 +119,7 @@ export function parseRapidDynamicSalesReport(buffer: Buffer): ParsedRapidSales {
   const categoryCol = col("ItemCategoryName");
   const totalCol = col("TotalWithVat");
   const branchCol = col("BranchId");
+  const repCol = header.indexOf("SalesMembers");
 
   const dated = rows.slice(1).flatMap((r) => {
     const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(r[dateCol]));
@@ -125,15 +129,19 @@ export function parseRapidDynamicSalesReport(buffer: Buffer): ParsedRapidSales {
 
   // One report = one month; if it ever straddles two, keep the later one.
   const month = dated.reduce((a, x) => (x.month > a ? x.month : a), dated[0].month);
+  const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+  const repValues = repCol === -1 ? [] : dated.map(({ r }) => String(r[repCol] ?? "").trim()).filter(Boolean);
+  const hasReps = repValues.length > 0 && !repValues.some((v) => GUID.test(v));
   const lines: SaleLine[] = dated
     .filter((x) => x.month === month && String(x.r[categoryCol]) !== "SYSTEM_ITEMS")
     .map(({ r }) => {
       const branchId = String(r[branchCol]);
       const branchName = DYNAMIC_BRANCH_NAMES[branchId];
       if (!branchName) throw new Error(`Unknown BranchId "${branchId}" -- add it to DYNAMIC_BRANCH_NAMES`);
-      return { category: String(r[categoryCol]), total: Number(r[totalCol]) || 0, branchName, rep: "" };
+      const rep = hasReps ? String(r[repCol] ?? "").trim() : "";
+      return { category: String(r[categoryCol]), total: Number(r[totalCol]) || 0, branchName, rep };
     });
-  return { month, ...aggregateSaleLines(lines), hasReps: false, rowCount: lines.length };
+  return { month, ...aggregateSaleLines(lines), hasReps, rowCount: lines.length };
 }
 
 type SaleLine = { category: string; total: number; branchName: string; rep: string };
