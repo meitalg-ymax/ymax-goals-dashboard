@@ -28,6 +28,18 @@ export type DivisionMetrics = {
   arrivals_white: number;
   closings_white: number;
   revenue_white: number;
+  // Closings out of this month's arrivals (aggregateArrivals); undefined for
+  // months synced before 2026-12-14.
+  closings_from_arrivals_funded_organic?: number;
+  closings_from_arrivals_funded?: number;
+  closings_from_arrivals_organic?: number;
+  closings_from_arrivals_mailing?: number;
+  // Meetings due by consultation time (field13, 1st..yesterday, any status);
+  // undefined for months synced before 2026-12-14.
+  meetings_due_funded_organic?: number;
+  meetings_due_funded?: number;
+  meetings_due_organic?: number;
+  meetings_due_mailing?: number;
   // White-hair funnel by WHITE purchases in Rapid (rapidWhite.ts), ymax
   // only; undefined for months the sales-email import never computed it.
   white_rapid_coordinations?: number;

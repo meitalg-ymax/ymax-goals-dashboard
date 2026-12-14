@@ -167,6 +167,21 @@ export async function fetchArrivalsForMonth(range: MonthRange): Promise<ArrivalR
   return runCoqlAll(query) as Promise<ArrivalRow[]>;
 }
 
+// Meetings due: every lead whose consultation meeting time (field13) falls
+// from the start of the month to yesterday, in ANY status -- arrived,
+// no-show, moved... (Meital 2026-12-14: the second תיאומים figure, "לפי זמן
+// פגישת ייעוץ", the meetings that were due so far). Arrivals are the subset
+// with Lead_Status '1לא נסגר' / '1נסגרה עסקה' (ARRIVAL_STATUSES), so the sync
+// fetches this once and derives arrivals from it.
+export const ARRIVAL_STATUSES = ["1לא נסגר", "1נסגרה עסקה"];
+export async function fetchMeetingsDueForMonth(range: MonthRange): Promise<ArrivalRow[]> {
+  const query = `select id, Lead_Source, type, Lead_Status, field13, field36 from Leads where ${andAll([
+    `field13 >= '${range.monthStartDateTimeStr}'`,
+    `field13 <= '${range.yesterdayEndDateTimeStr}'`,
+  ])}`;
+  return runCoqlAll(query) as Promise<ArrivalRow[]>;
+}
+
 // תיאומים (coordinations/appointments set) for the monthly קד"ב report --
 // field91 ("תאריך התיאום"), current month to yesterday, over כלל הלידים
 // with NO Lead_Status restriction. Confirmed with Meital 2026-09-08 via her

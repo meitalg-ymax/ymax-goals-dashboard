@@ -198,6 +198,31 @@ export function aggregateArrivals(rows: ArrivalRow[]): MetricRow[] {
     out.push({ division, metric: "arrivals_organic", value: organic.length });
     out.push({ division, metric: "arrivals_mailing", value: mailing.length });
     out.push({ division, metric: "arrivals_white", value: divisionRows.filter((r) => isWhiteHair(r.field36)).length });
+    // Closings out of THIS month's arrivals (cohort): arrived this month and
+    // the lead's status is closed. Unlike closings_* (field_16 in the month),
+    // this leaves out deals closed now from an earlier month's arrival.
+    const closed = (arr: ArrivalRow[]) => arr.filter((r) => r.Lead_Status === "1נסגרה עסקה").length;
+    out.push({ division, metric: "closings_from_arrivals_funded_organic", value: closed(fundedOrganic) });
+    out.push({ division, metric: "closings_from_arrivals_funded", value: closed(funded) });
+    out.push({ division, metric: "closings_from_arrivals_organic", value: closed(organic) });
+    out.push({ division, metric: "closings_from_arrivals_mailing", value: closed(mailing) });
+  }
+  return out;
+}
+
+// Meetings due (consultation time field13 from the 1st to yesterday, any
+// status) -- the second תיאומים figure next to coordinations booked
+// (field91). Same division/channel split as arrivals.
+export function aggregateMeetingsDue(rows: ArrivalRow[]): MetricRow[] {
+  const out: MetricRow[] = [];
+  for (const division of DIVISIONS) {
+    const divisionRows = rows.filter((r) => classifyDivisionFromType(r.type) === division);
+    const mailing = divisionRows.filter((r) => isMailingSource(r.Lead_Source));
+    const fundedOrganic = divisionRows.filter((r) => !isMailingSource(r.Lead_Source));
+    out.push({ division, metric: "meetings_due_funded_organic", value: fundedOrganic.length });
+    out.push({ division, metric: "meetings_due_funded", value: fundedOrganic.filter((r) => classifyPaidOrganic(r.Lead_Source) === "paid").length });
+    out.push({ division, metric: "meetings_due_organic", value: fundedOrganic.filter((r) => classifyPaidOrganic(r.Lead_Source) === "organic").length });
+    out.push({ division, metric: "meetings_due_mailing", value: mailing.length });
   }
   return out;
 }

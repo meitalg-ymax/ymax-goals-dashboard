@@ -156,6 +156,9 @@ export function DivisionDetailTable({
       />
       <PlainRow label="↳ מתוך זה ממומן" value={metrics.coordinations_funded} />
       <PlainRow label="↳ מתוך זה אורגני" value={metrics.coordinations_organic} />
+      {metrics.meetings_due_funded_organic !== undefined && (
+        <PlainRow label="↳ לפי זמן פגישת ייעוץ (עד אתמול)" value={metrics.meetings_due_funded_organic} />
+      )}
       <PacedRow
         label="הגעות ממומן+אורגני"
         result={workday(metrics.arrivals_funded_organic, t("arrivals_funded_organic"))}
@@ -171,6 +174,9 @@ export function DivisionDetailTable({
       <PacedRow label="סגירות ממומן+אורגני" result={workday(metrics.closings_funded_organic, t("closings_funded_organic"))} />
       <PlainRow label="↳ מתוך זה ממומן" value={metrics.closings_funded} />
       <PlainRow label="↳ מתוך זה אורגני" value={metrics.closings_organic} />
+      {metrics.closings_from_arrivals_funded_organic !== undefined && (
+        <PlainRow label="↳ מתוך הגעות החודש" value={metrics.closings_from_arrivals_funded_organic} />
+      )}
       <RatioRow
         label="% סגירה (ממומן+אורגני)"
         target={t("conversion_arrival_closing_funded_organic")}
@@ -188,9 +194,15 @@ export function DivisionDetailTable({
       <SectionHeader label="דיוור" />
       <PacedRow label="לידים דיוור" result={calendar(metrics.leads_mailing, t("leads_mailing"))} bold />
       <PacedRow label="תיאומים דיוור" result={workday(metrics.coordinations_mailing, t("coordinations_mailing"))} />
+      {metrics.meetings_due_mailing !== undefined && (
+        <PlainRow label="↳ לפי זמן פגישת ייעוץ (עד אתמול)" value={metrics.meetings_due_mailing} />
+      )}
       <PacedRow label="הגעות דיוור" result={workday(metrics.arrivals_mailing, t("arrivals_mailing"))} />
       <RatioRow label="% המרה ליד→הגעה (דיוור)" target={t("conversion_lead_arrival_mailing")} actual={convLeadArrivalMail} />
       <PacedRow label="סגירות דיוור" result={workday(metrics.closings_mailing, t("closings_mailing"))} />
+      {metrics.closings_from_arrivals_mailing !== undefined && (
+        <PlainRow label="↳ מתוך הגעות החודש" value={metrics.closings_from_arrivals_mailing} />
+      )}
       <RatioRow
         label="% סגירה (דיוור)"
         target={t("conversion_arrival_closing_mailing")}

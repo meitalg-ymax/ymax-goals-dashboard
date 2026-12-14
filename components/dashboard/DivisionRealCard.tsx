@@ -166,8 +166,25 @@ export function DivisionRealCard({
         <FunnelShape leads={totalLeads} arrivals={totalArrivals} closings={totalClosings} />
         <StageBlock title="לידים" result={leadsKadav} />
         <StageBlock title="תיאומים" note={`(${pct(totalCoordinations, totalLeads)} מהלידים)`} result={coordinationsKadav} />
+        <MeetingsDue
+          due={
+            metrics.meetings_due_funded_organic === undefined
+              ? undefined
+              : metrics.meetings_due_funded_organic + (metrics.meetings_due_mailing ?? 0)
+          }
+          arrivals={totalArrivals}
+        />
         <StageBlock title="הגעות" note={`(${pct(totalArrivals, totalLeads)} מהלידים)`} result={arrivalsKadav} />
         <StageBlock title="סגירות" note={`(${pct(totalClosings, totalArrivals)} מהמגיעות)`} result={closingsKadav} />
+        <ClosingsSplit
+          total={totalClosings}
+          arrivals={totalArrivals}
+          fromArrivals={
+            metrics.closings_from_arrivals_funded_organic === undefined
+              ? undefined
+              : metrics.closings_from_arrivals_funded_organic + (metrics.closings_from_arrivals_mailing ?? 0)
+          }
+        />
         <MoneyOutcome
           title="כסף (CRM)"
           result={revenueKadav}
@@ -198,6 +215,7 @@ export function DivisionRealCard({
             <p className="money-avg" style={{ margin: "-6px 0 0" }}>
               מתוך זה: {formatNumber(metrics.coordinations_funded)} ממומן · {formatNumber(metrics.coordinations_organic)} אורגני
             </p>
+            <MeetingsDue due={metrics.meetings_due_funded_organic} arrivals={arrivalsFO} />
             <StageBlock title="הגעות" note={`(${pct(arrivalsFO, leadsFO)} מהלידים)`} result={arrivalsFOKadav} />
             <p className="money-avg" style={{ margin: "-6px 0 0" }}>
               מתוך זה: {formatNumber(metrics.arrivals_funded)} ממומן · {formatNumber(metrics.arrivals_organic)} אורגני
@@ -206,6 +224,11 @@ export function DivisionRealCard({
             <p className="money-avg" style={{ margin: "-6px 0 0" }}>
               מתוך זה: {formatNumber(metrics.closings_funded)} ממומן · {formatNumber(metrics.closings_organic)} אורגני
             </p>
+            <ClosingsSplit
+              total={closingsFO}
+              arrivals={arrivalsFO}
+              fromArrivals={metrics.closings_from_arrivals_funded_organic}
+            />
             <MoneyOutcome
               title="כסף"
               result={revenueFOKadav}
@@ -226,8 +249,10 @@ export function DivisionRealCard({
               note={`(${pct(metrics.coordinations_mailing, leadsMail)} מהלידים)`}
               result={coordinationsMailKadav}
             />
+            <MeetingsDue due={metrics.meetings_due_mailing} arrivals={arrivalsMail} />
             <StageBlock title="הגעות" note={`(${pct(arrivalsMail, leadsMail)} מהלידים)`} result={arrivalsMailKadav} />
             <StageBlock title="סגירות" note={`(${pct(closingsMail, arrivalsMail)} מהמגיעות)`} result={closingsMailKadav} />
+            <ClosingsSplit total={closingsMail} arrivals={arrivalsMail} fromArrivals={metrics.closings_from_arrivals_mailing} />
             <MoneyOutcome
               title="כסף"
               result={revenueMailKadav}
@@ -385,6 +410,41 @@ export function DivisionRealCard({
         כלל-חברתי בלבד, לא מחולק לפי חטיבה — ר&apos; מבט כללי. מתעדכן אוטומטית כל יום.
       </p>
     </div>
+  );
+}
+
+// Under each תיאומים stage: the stage's number is appointments BOOKED this
+// month (field91, the meeting itself may be in the future); this adds the
+// meetings that were DUE so far by consultation time (field13, 1st to
+// yesterday, any status) and how many of them arrived.
+function MeetingsDue({ due, arrivals }: { due: number | undefined; arrivals: number }) {
+  if (due === undefined) return null;
+  return (
+    <p className="money-avg" style={{ margin: "-6px 0 0" }}>
+      התיאומים למעלה = מה שנקבע ביומן החודש (גם פגישות עתידיות) · לפי זמן פגישת ייעוץ עד אתמול: {formatNumber(due)} (
+      {pct(arrivals, due)} הגיעו)
+    </p>
+  );
+}
+
+// Under each סגירות stage: the stage's number is all closings this month
+// (deal date in the month, even if the lead / arrival is from an earlier
+// month); this adds how many of THIS month's arrivals closed, and the rest.
+function ClosingsSplit({
+  total,
+  arrivals,
+  fromArrivals,
+}: {
+  total: number;
+  arrivals: number;
+  fromArrivals: number | undefined;
+}) {
+  if (fromArrivals === undefined) return null;
+  return (
+    <p className="money-avg" style={{ margin: "-6px 0 0" }}>
+      סה״כ סגירות החודש: {formatNumber(total)} · מתוך הגעות החודש: {formatNumber(fromArrivals)} (
+      {pct(fromArrivals, arrivals)} מהמגיעות) · מהגעות/לידים מחודש קודם: {formatNumber(Math.max(0, total - fromArrivals))}
+    </p>
   );
 }
 

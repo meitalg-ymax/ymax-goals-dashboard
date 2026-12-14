@@ -3,7 +3,8 @@ import { currentMonthToYesterday, previousMonthFull, monthRangeFor, type MonthRa
 import {
   fetchLeadsForMonth,
   fetchInvalidLeadsForMonth,
-  fetchArrivalsForMonth,
+  fetchMeetingsDueForMonth,
+  ARRIVAL_STATUSES,
   fetchCoordinationsForMonth,
   fetchClosingsForMonth,
   fetchMailingLeadsForMonth,
@@ -16,6 +17,7 @@ import {
   aggregateLeads,
   aggregateInvalidLeads,
   aggregateArrivals,
+  aggregateMeetingsDue,
   aggregateCoordinations,
   aggregateClosingsAndRevenue,
   aggregateMailingLeads,
@@ -126,7 +128,7 @@ async function syncRange(
   const [
     leadsRows,
     invalidRows,
-    arrivalsRows,
+    meetingsDueRows,
     coordinationsRows,
     closingsRows,
     mailingLeadsRows,
@@ -137,7 +139,7 @@ async function syncRange(
   ] = await Promise.all([
     fetchLeadsForMonth(range),
     fetchInvalidLeadsForMonth(range),
-    fetchArrivalsForMonth(range),
+    fetchMeetingsDueForMonth(range),
     fetchCoordinationsForMonth(range),
     fetchClosingsForMonth(range),
     triggeredBy === "cron" ? fetchMailingLeadsForMonth(range) : Promise.resolve(null),
@@ -147,6 +149,8 @@ async function syncRange(
     fetchBranchClosingsForMonth(range),
   ]);
 
+  // Same rows fetchArrivalsForMonth returns, without a second Zoho query.
+  const arrivalsRows = meetingsDueRows.filter((r) => ARRIVAL_STATUSES.includes(r.Lead_Status ?? ""));
   const { metrics: invalidMetrics, reasons } = aggregateInvalidLeads(invalidRows);
 
   const allMetrics: MetricRow[] = [
@@ -154,6 +158,7 @@ async function syncRange(
     ...(mailingLeadsRows ? aggregateMailingLeads(mailingLeadsRows) : []),
     ...invalidMetrics,
     ...aggregateArrivals(arrivalsRows),
+    ...aggregateMeetingsDue(meetingsDueRows),
     ...aggregateCoordinations(coordinationsRows),
     ...aggregateClosingsAndRevenue(closingsRows),
   ];
