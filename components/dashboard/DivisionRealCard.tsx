@@ -402,6 +402,17 @@ const WHITE_LABELS: Record<WhiteBreakdownRow["channel"], string> = {
 function WhiteTile({ rows }: { rows: WhiteBreakdownRow[] }) {
   const total = rows.reduce((sum, r) => sum + r.amount, 0);
   const customers = rows.reduce((sum, r) => sum + r.customers, 0);
+  if (rows.length === 0) {
+    return (
+      <div className="extra-tile">
+        <span className="et-label">YMAX PRO WHITE (לבן) — מתוך הכסף של החטיבה</span>
+        <span className="et-value">—</span>
+        <span className="et-note">
+          עדיין אין נתוני WHITE לחודש הזה. מתעדכן אוטומטית מדו״ח המכירות היומי של ראפיד (בתחילת חודש — מה-2 בחודש)
+        </span>
+      </div>
+    );
+  }
   return (
     <div className="extra-tile">
       <span className="et-label">YMAX PRO WHITE (לבן) — מתוך הכסף של החטיבה</span>

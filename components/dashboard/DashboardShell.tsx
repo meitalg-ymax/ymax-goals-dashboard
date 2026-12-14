@@ -143,7 +143,7 @@ export function DashboardShell({ data, month }: { data: DashboardData; month: st
                   rapidActuals={data.rapidActuals[division]}
                   spaUpgradesActual={data.spaUpgradesActual[division]}
                   referralsActual={division === "ymax" ? data.referralsActual : null}
-                  whiteBreakdown={division === "ymax" ? data.whiteBreakdown : null}
+                  whiteBreakdown={division === "ymax" ? (data.whiteBreakdown ?? []) : null}
                   whiteHairSplit={division === "ymax"}
                   daysElapsed={data.daysElapsed}
                   daysInMonth={data.daysInMonth}

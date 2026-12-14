@@ -107,11 +107,19 @@ export async function applyWhiteBreakdown(supabase: SupabaseClient, buffer: Buff
   if (!parsed) return null;
   const rows = await computeWhiteBreakdown(parsed.month, parsed.buyers);
 
-  const { error: delError } = await supabase.from("rapid_white_breakdown").delete().eq("month", parsed.month);
-  if (delError) throw new Error(`Failed to clear rapid_white_breakdown: ${delError.message}`);
-  const { error: insError } = await supabase
-    .from("rapid_white_breakdown")
-    .insert(rows.map((r) => ({ month: parsed.month, channel: r.channel, customers: r.customers, amount: r.amount })));
-  if (insError) throw new Error(`Failed to insert rapid_white_breakdown: ${insError.message}`);
+  // Upsert, not delete+insert: all four channels are always written, so this
+  // fully replaces the month without a window where the table is empty (the
+  // YMAX card hid the WHITE tile during/after a failed delete+insert).
+  const { error } = await supabase.from("rapid_white_breakdown").upsert(
+    rows.map((r) => ({
+      month: parsed.month,
+      channel: r.channel,
+      customers: r.customers,
+      amount: r.amount,
+      synced_at: new Date().toISOString(),
+    })),
+    { onConflict: "month,channel" }
+  );
+  if (error) throw new Error(`Failed to upsert rapid_white_breakdown: ${error.message}`);
   return { month: parsed.month, rows };
 }
