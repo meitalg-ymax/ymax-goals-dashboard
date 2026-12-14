@@ -28,6 +28,12 @@ export type DivisionMetrics = {
   arrivals_white: number;
   closings_white: number;
   revenue_white: number;
+  // White-hair funnel by WHITE purchases in Rapid (rapidWhite.ts), ymax
+  // only; undefined for months the sales-email import never computed it.
+  white_rapid_coordinations?: number;
+  white_rapid_arrivals?: number;
+  white_rapid_closings?: number;
+  white_rapid_revenue?: number;
 };
 
 const EMPTY_METRICS: DivisionMetrics = {

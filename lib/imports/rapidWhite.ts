@@ -3,7 +3,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { runCoqlAll } from "@/lib/zoho/coql";
 import { andAll, orAll } from "@/lib/zoho/coqlHelpers";
 import { monthRangeFor } from "@/lib/zoho/dateRanges";
-import { classifyChannel, classifyDivisionFromType, type Channel } from "@/lib/zoho/transform";
+import { fetchArrivalsForMonth, fetchCoordinationsForMonth } from "@/lib/zoho/queries";
+import {
+  classifyChannel,
+  classifyDivisionFromType,
+  isMailingSource,
+  isWhiteHair,
+  type Channel,
+} from "@/lib/zoho/transform";
 
 // YMAX PRO WHITE breakdown: how much of the month's WHITE money came through
 // the ymax lead funnel (paid / organic / mailing) vs. ספה ושדרוגים.
@@ -57,18 +64,20 @@ export function parseWhiteBuyers(buffer: Buffer): { month: string; buyers: Map<s
   return { month, buyers };
 }
 
-type ClosedLead = { Phone?: string; Mobile?: string; Lead_Source?: string; type?: string };
+type ClosedLead = { id: string; Phone?: string; Mobile?: string; Lead_Source?: string; type?: string };
 
-async function fetchYmaxClosingsByPhone(month: string, phones: string[]): Promise<Map<string, ClosedLead>> {
+// Every ymax lead closed this month whose Phone/Mobile is a WHITE buyer's,
+// grouped by phone (a buyer can have duplicate lead records).
+async function fetchYmaxClosingsByPhone(month: string, phones: string[]): Promise<Map<string, ClosedLead[]>> {
   const range = monthRangeFor(month.slice(0, 7));
-  const out = new Map<string, ClosedLead>();
+  const out = new Map<string, ClosedLead[]>();
   // COQL `in` takes at most 50 values per list.
   for (let i = 0; i < phones.length; i += 50) {
     const list = phones
       .slice(i, i + 50)
       .map((p) => `'${p}'`)
       .join(",");
-    const query = `select Phone, Mobile, Lead_Source, type from Leads where ${andAll([
+    const query = `select id, Phone, Mobile, Lead_Source, type from Leads where ${andAll([
       `Lead_Status = '1נסגרה עסקה'`,
       `field_16 >= '${range.monthStartDateStr}'`,
       `field_16 <= '${range.yesterdayDateStr}'`,
@@ -77,35 +86,85 @@ async function fetchYmaxClosingsByPhone(month: string, phones: string[]): Promis
     const rows = (await runCoqlAll(query)) as ClosedLead[];
     for (const row of rows) {
       if (classifyDivisionFromType(row.type) !== "ymax") continue;
-      for (const p of [normalizePhone(row.Phone), normalizePhone(row.Mobile)]) {
-        if (p && !out.has(p)) out.set(p, row);
+      for (const p of new Set([normalizePhone(row.Phone), normalizePhone(row.Mobile)])) {
+        if (!p) continue;
+        const list = out.get(p) ?? [];
+        if (!list.some((l) => l.id === row.id)) list.push(row);
+        out.set(p, list);
       }
     }
   }
   return out;
 }
 
-export async function computeWhiteBreakdown(month: string, buyers: Map<string, number>): Promise<WhiteBreakdownRow[]> {
+type WhiteMatch = {
+  rows: WhiteBreakdownRow[];
+  // Lead ids of the closed ymax leads matched to a WHITE buyer, per channel.
+  leadIds: Map<WhiteChannel, Set<string>>;
+};
+
+export async function computeWhiteBreakdown(month: string, buyers: Map<string, number>): Promise<WhiteMatch> {
   const phones = [...buyers.keys()].filter((p) => p.length >= 9);
-  const closings = phones.length ? await fetchYmaxClosingsByPhone(month, phones) : new Map<string, ClosedLead>();
+  const closings = phones.length ? await fetchYmaxClosingsByPhone(month, phones) : new Map<string, ClosedLead[]>();
   const acc = new Map<WhiteChannel, WhiteBreakdownRow>(
     WHITE_CHANNELS.map((c) => [c, { channel: c, customers: 0, amount: 0 }])
   );
+  const leadIds = new Map<WhiteChannel, Set<string>>(WHITE_CHANNELS.map((c) => [c, new Set<string>()]));
   for (const [phone, amount] of buyers) {
-    const lead = closings.get(phone);
-    const row = acc.get(lead ? classifyChannel(lead.Lead_Source) : "spa")!;
+    const leads = closings.get(phone) ?? [];
+    const channel: WhiteChannel = leads.length ? classifyChannel(leads[0].Lead_Source) : "spa";
+    const row = acc.get(channel)!;
     row.customers++;
     row.amount += amount;
+    for (const l of leads) leadIds.get(channel)!.add(l.id);
   }
-  return [...acc.values()];
+  return { rows: [...acc.values()], leadIds };
 }
 
-// Full replace for the month. Called after the main sales import; any error
-// here is reported but must not fail that import.
+// White-hair funnel on the YMAX card (paid + organic only -- Meital
+// 2026-12-14). A lead is "white hair" if it is the closed ymax lead of a
+// WHITE buyer in Rapid (phone match, above) OR the coordinator marked
+// "שיער לבן" in field36 -- the mark alone missed most WHITE deals (5 of 47
+// in Dec-26), the purchase alone can't see who came and didn't buy.
+//   coordinations / arrivals: same Zoho date rules as the main funnel
+//   closings: WHITE buyers matched to a paid/organic lead closed this month
+//   revenue: their WHITE money in Rapid (same figure as the WHITE tile)
+// Stored in zoho_metrics under white_rapid_* names, which the Zoho sync
+// never writes, so the nightly sync doesn't overwrite them.
+export const WHITE_FUNNEL_METRICS = [
+  "white_rapid_coordinations",
+  "white_rapid_arrivals",
+  "white_rapid_closings",
+  "white_rapid_revenue",
+] as const;
+
+async function computeWhiteFunnel(month: string, match: WhiteMatch) {
+  const range = monthRangeFor(month.slice(0, 7));
+  const buyerIds = new Set([...match.leadIds.get("paid")!, ...match.leadIds.get("organic")!]);
+  const isWhite = (r: { id: string; type?: string; Lead_Source?: string; field36?: string[] | string | null }) =>
+    classifyDivisionFromType(r.type) === "ymax" &&
+    !isMailingSource(r.Lead_Source) &&
+    (buyerIds.has(r.id) || isWhiteHair(r.field36));
+  const [coordinations, arrivals] = await Promise.all([
+    fetchCoordinationsForMonth(range),
+    fetchArrivalsForMonth(range),
+  ]);
+  const paidOrganic = match.rows.filter((r) => r.channel === "paid" || r.channel === "organic");
+  return {
+    white_rapid_coordinations: coordinations.filter(isWhite).length,
+    white_rapid_arrivals: arrivals.filter(isWhite).length,
+    white_rapid_closings: paidOrganic.reduce((s, r) => s + r.customers, 0),
+    white_rapid_revenue: paidOrganic.reduce((s, r) => s + r.amount, 0),
+  };
+}
+
+// Called after the main sales import; any error here is reported but must
+// not fail that import.
 export async function applyWhiteBreakdown(supabase: SupabaseClient, buffer: Buffer) {
   const parsed = parseWhiteBuyers(buffer);
   if (!parsed) return null;
-  const rows = await computeWhiteBreakdown(parsed.month, parsed.buyers);
+  const match = await computeWhiteBreakdown(parsed.month, parsed.buyers);
+  const rows = match.rows;
 
   // Upsert, not delete+insert: all four channels are always written, so this
   // fully replaces the month without a window where the table is empty (the
@@ -121,5 +180,20 @@ export async function applyWhiteBreakdown(supabase: SupabaseClient, buffer: Buff
     { onConflict: "month,channel" }
   );
   if (error) throw new Error(`Failed to upsert rapid_white_breakdown: ${error.message}`);
-  return { month: parsed.month, rows };
+
+  const funnel = await computeWhiteFunnel(parsed.month, match);
+  const range = monthRangeFor(parsed.month.slice(0, 7));
+  const { error: funnelError } = await supabase.from("zoho_metrics").upsert(
+    Object.entries(funnel).map(([metric, value]) => ({
+      month: parsed.month,
+      division: "ymax",
+      metric,
+      value,
+      as_of: range.yesterdayDateStr,
+      synced_at: new Date().toISOString(),
+    })),
+    { onConflict: "month,division,metric" }
+  );
+  if (funnelError) throw new Error(`Failed to upsert white funnel metrics: ${funnelError.message}`);
+  return { month: parsed.month, rows, funnel };
 }

@@ -456,12 +456,22 @@ function WhiteHairSplit({
   workDaysElapsed: number;
   workDaysInMonth: number;
 }) {
-  const white = {
-    coordinations: metrics.coordinations_white,
-    arrivals: metrics.arrivals_white,
-    closings: metrics.closings_white,
-    revenue: metrics.revenue_white,
-  };
+  // By WHITE purchases in Rapid + coordinator mark, paid + organic only (see
+  // rapidWhite.ts). Older months without it fall back to the field36 mark.
+  const byRapid = metrics.white_rapid_closings !== undefined;
+  const white = byRapid
+    ? {
+        coordinations: metrics.white_rapid_coordinations ?? 0,
+        arrivals: metrics.white_rapid_arrivals ?? 0,
+        closings: metrics.white_rapid_closings ?? 0,
+        revenue: metrics.white_rapid_revenue ?? 0,
+      }
+    : {
+        coordinations: metrics.coordinations_white,
+        arrivals: metrics.arrivals_white,
+        closings: metrics.closings_white,
+        revenue: metrics.revenue_white,
+      };
   const general = {
     coordinations: Math.max(0, totalCoordinations - white.coordinations),
     arrivals: Math.max(0, totalArrivals - white.arrivals),
@@ -494,7 +504,13 @@ function WhiteHairSplit({
         שיער לבן מול כללי — מהשלב של תיאומים
       </p>
       <div className="subfunnels">
-        {panel("שיער לבן", "סומן ע״י המתאמת (סיבות אי התאמה)", white)}
+        {panel(
+          "שיער לבן",
+          byRapid
+            ? "ממומן + אורגני: קונות YMAX PRO WHITE בראפיד (לפי טלפון) + לידים שהמתאמת סימנה שיער לבן. כסף = WHITE בראפיד"
+            : "סומן ע״י המתאמת (סיבות אי התאמה)",
+          white
+        )}
         {panel("כללי", "כל השאר", general)}
       </div>
     </div>
