@@ -1,5 +1,6 @@
 import type { WhiteBreakdownRow } from "@/lib/imports/rapidWhite";
 import { createClient } from "@/lib/supabase/server";
+import type { TreatmentPlanDomain } from "@/lib/imports/rapidTreatmentPlans";
 import { DIVISIONS, BRANCHES, CHANNELS, type Division, type Branch, type Channel } from "@/lib/zoho/transform";
 import { workDaysBetween } from "@/lib/zoho/dateRanges";
 
@@ -93,6 +94,40 @@ export type LastUpdated = {
   referrals: string | null;
   budget: string | null;
   zohoSync: string | null;
+  treatmentPlans?: string | null;
+};
+
+// Branch / consultant reports (Ortal's format, Dec 2026). Money = Rapid's
+// treatment plans report (תקבולים), aggregated here per sales_team x domain x
+// ירוקים flag; targets from Ortal's "יעדי סניפים" sheet.
+export type PlanAggRow = {
+  rep: string | null;
+  domain: TreatmentPlanDomain;
+  isReferral: boolean;
+  receipts: number;
+  total: number;
+  count: number;
+};
+export type BranchTargetRow = {
+  branch: Branch;
+  domain: "ymax" | "tech" | "body" | "doctor" | "products";
+  target: number;
+  pctFundedOrganic: number | null;
+  pctMailing: number | null;
+  pctReferrals: number | null;
+  pctSpa: number | null;
+};
+export type ConsultantTargetRow = {
+  name: string;
+  rapidName: string | null;
+  zohoName: string | null;
+  branch: Branch | null;
+  target: number;
+};
+export type BranchReportsData = {
+  plans: PlanAggRow[];
+  branchTargets: BranchTargetRow[];
+  consultantTargets: ConsultantTargetRow[];
 };
 
 export type BranchMetrics = {
@@ -155,6 +190,7 @@ export type DashboardData = {
   rapidRevenueByBranch: Record<Branch, number>;
   rapidRepRevenueByBranch: Record<Branch, Record<string, number>>;
   repDivisionMetrics: RepDivisionMetricRow[];
+  branchReports: BranchReportsData;
   rapidRepDivisionRevenue: RapidRepDivisionRow[];
   // YMAX PRO WHITE split by funnel channel vs. ספה ושדרוגים -- null until
   // the daily Rapid email import has written it for this month.
@@ -206,6 +242,9 @@ export async function getDashboardData(month?: string): Promise<DashboardData> {
     { data: rapidRepDivisionRows },
     { data: syncRunRows },
     { data: whiteRows },
+    { data: planRows },
+    { data: branchTargetRows },
+    { data: consultantTargetRows },
   ] = await Promise.all([
     supabase.from("zoho_metrics").select("division, metric, value, as_of").eq("month", monthStart),
     supabase.from("zoho_invalid_lead_reasons").select("division, reason, count").eq("month", monthStart),
@@ -236,6 +275,28 @@ export async function getDashboardData(month?: string): Promise<DashboardData> {
       .limit(1),
     // Missing table (migration 0015 not applied yet) just yields no rows.
     supabase.from("rapid_white_breakdown").select("channel, customers, amount").eq("month", monthStart),
+    // Missing tables (migration 0016 not applied yet) just yield no rows.
+    (async () => {
+      // Paged: PostgREST caps a response at 1,000 rows.
+      const all: Record<string, unknown>[] = [];
+      for (let from = 0; from < 50000; from += 1000) {
+        const { data, error } = await supabase
+          .from("rapid_treatment_plans")
+          .select("sales_team, domain, is_referral, receipts, total, synced_at")
+          .eq("month", monthStart)
+          .order("id")
+          .range(from, from + 999);
+        if (error || !data?.length) break;
+        all.push(...data);
+        if (data.length < 1000) break;
+      }
+      return { data: all };
+    })(),
+    supabase
+      .from("branch_targets")
+      .select("branch, domain, target, pct_funded_organic, pct_mailing, pct_referrals, pct_spa")
+      .eq("month", monthStart),
+    supabase.from("consultant_targets").select("name, rapid_name, zoho_name, branch, target").eq("month", monthStart),
   ]);
 
   const divisions = Object.fromEntries(
@@ -462,6 +523,40 @@ export async function getDashboardData(month?: string): Promise<DashboardData> {
     referrals: maxTimestamp((categoryRows ?? []).filter((r) => r.category === REFERRALS_CATEGORY).map((r) => r.synced_at)),
     budget: maxTimestamp((rapidRows ?? []).filter((r) => r.metric === "budget_funded").map((r) => r.updated_at)),
     zohoSync: syncRunRows?.[0]?.finished_at ?? null,
+    treatmentPlans: maxTimestamp((planRows ?? []).map((r) => r.synced_at as string)),
+  };
+
+  const planAgg = new Map<string, PlanAggRow>();
+  for (const r of planRows ?? []) {
+    const rep = (r.sales_team as string | null) ?? null;
+    const key = `${rep ?? ""}||${r.domain}||${r.is_referral}`;
+    const entry =
+      planAgg.get(key) ??
+      ({ rep, domain: r.domain as TreatmentPlanDomain, isReferral: Boolean(r.is_referral), receipts: 0, total: 0, count: 0 } as PlanAggRow);
+    entry.receipts += Number(r.receipts) || 0;
+    entry.total += Number(r.total) || 0;
+    entry.count += 1;
+    planAgg.set(key, entry);
+  }
+  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  const branchReports: BranchReportsData = {
+    plans: [...planAgg.values()],
+    branchTargets: (branchTargetRows ?? []).map((r) => ({
+      branch: r.branch as Branch,
+      domain: r.domain as BranchTargetRow["domain"],
+      target: Number(r.target) || 0,
+      pctFundedOrganic: num(r.pct_funded_organic),
+      pctMailing: num(r.pct_mailing),
+      pctReferrals: num(r.pct_referrals),
+      pctSpa: num(r.pct_spa),
+    })),
+    consultantTargets: (consultantTargetRows ?? []).map((r) => ({
+      name: r.name as string,
+      rapidName: (r.rapid_name as string | null) ?? null,
+      zohoName: (r.zoho_name as string | null) ?? null,
+      branch: (r.branch as Branch | null) ?? null,
+      target: Number(r.target) || 0,
+    })),
   };
 
   return {
@@ -502,6 +597,7 @@ export async function getDashboardData(month?: string): Promise<DashboardData> {
           amount: Number(r.amount),
         }))
       : null,
+    branchReports,
     rapidRepDivisionRevenue: (rapidRepDivisionRows ?? []).map((r) => ({
       branch: r.branch as Branch,
       rep: r.rep as string,

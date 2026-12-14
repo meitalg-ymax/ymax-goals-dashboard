@@ -251,10 +251,11 @@ export type BranchArrivalRow = {
   Lead_Status?: string;
   field13?: string;
   field1234?: string;
+  field1234567?: number;
 };
 
 export async function fetchBranchArrivalsForMonth(range: MonthRange): Promise<BranchArrivalRow[]> {
-  const query = `select id, field123456, Lead_Source, type, Lead_Status, field13, field1234 from Leads where ${andAll([
+  const query = `select id, field123456, Lead_Source, type, Lead_Status, field13, field1234, field1234567 from Leads where ${andAll([
     `field123456 is not null`,
     `Lead_Status in ('1לא נסגר','1נסגרה עסקה')`,
     `field13 >= '${range.monthStartDateTimeStr}'`,

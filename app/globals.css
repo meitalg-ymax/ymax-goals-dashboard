@@ -2215,3 +2215,108 @@ footer {
   display: inline-flex;
   margin-inline-start: 10px;
 }
+
+/* ---- Branch / consultant reports (Ortal's format, Dec 2026) ---- */
+.orep-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 0 -4px;
+}
+.orep-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.orep-table th,
+.orep-table td {
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+}
+.orep-table thead th {
+  background: var(--surface-2);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 12px;
+  text-align: center;
+}
+.orep-table thead tr:first-child th {
+  font-size: 12.5px;
+}
+.orep-table tbody th {
+  font-weight: 600;
+  color: var(--ink);
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+  z-index: 1;
+}
+.orep-table .orep-group-start {
+  border-right: 2px solid var(--border);
+}
+.orep-num {
+  text-align: center !important;
+  font-variant-numeric: tabular-nums;
+}
+.orep-target {
+  color: var(--muted);
+}
+.orep-strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+.orep-muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+.orep-neg {
+  color: var(--critical);
+}
+.orep-pct {
+  font-weight: 700;
+}
+.orep-good {
+  color: var(--good);
+  background: var(--good-bg);
+}
+.orep-warn {
+  color: #9a7a35;
+  background: var(--warn-bg);
+}
+.orep-bad {
+  color: var(--critical);
+  background: var(--critical-bg);
+}
+.orep-total th,
+.orep-total td {
+  background: var(--surface-2) !important;
+  font-weight: 700;
+  border-top: 2px solid var(--ink);
+}
+.orep-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.orep-need {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.real-badge.orep-badge-good {
+  color: var(--good);
+  background: var(--good-bg);
+}
+.real-badge.orep-badge-warn {
+  color: #9a7a35;
+  background: var(--warn-bg);
+}
+.real-badge.orep-badge-bad {
+  color: var(--critical);
+  background: var(--critical-bg);
+}
+.tt-sub.orep-good,
+.tt-sub.orep-warn,
+.tt-sub.orep-bad {
+  background: none;
+}

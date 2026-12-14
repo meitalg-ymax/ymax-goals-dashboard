@@ -459,6 +459,42 @@ export function aggregateBranchRepDivisionArrivals(rows: BranchArrivalRow[]): Br
   return aggregateBranchRepDivision(rows, [{ metric: "arrivals", valueOf: () => 1 }]);
 }
 
+// Arrival cohort (Ortal's branch/consultant reports, Dec 2026): of THIS
+// month's arrivals (field13 in range), how many closed and for how much,
+// money split ממומן+אורגני vs דיוור. Verified 2026-12-14 to match her
+// numbers exactly (e.g. ר"ג ymax 93 / 65 / ₪356,615 / ₪50,318).
+const COHORT_METRICS: { metric: string; valueOf: (r: BranchArrivalRow) => number }[] = [
+  { metric: "cohort_closings", valueOf: (r) => (r.Lead_Status === "1נסגרה עסקה" ? 1 : 0) },
+  {
+    metric: "cohort_revenue_fo",
+    valueOf: (r) =>
+      r.Lead_Status === "1נסגרה עסקה" && !isMailingSource(r.Lead_Source) ? (r.field1234567 ?? 0) : 0,
+  },
+  {
+    metric: "cohort_revenue_mailing",
+    valueOf: (r) =>
+      r.Lead_Status === "1נסגרה עסקה" && isMailingSource(r.Lead_Source) ? (r.field1234567 ?? 0) : 0,
+  },
+];
+
+export function aggregateBranchDivisionCohort(rows: BranchArrivalRow[]): BranchDivisionMetricRow[] {
+  const out: BranchDivisionMetricRow[] = [];
+  for (const branch of BRANCHES) {
+    const branchRows = rows.filter((r) => classifyBranch(r.field123456) === branch);
+    for (const division of DIVISIONS) {
+      const divisionRows = branchRows.filter((r) => classifyDivisionFromType(r.type) === division);
+      for (const m of COHORT_METRICS) {
+        out.push({ branch, division, metric: m.metric, value: divisionRows.reduce((s, r) => s + m.valueOf(r), 0) });
+      }
+    }
+  }
+  return out;
+}
+
+export function aggregateBranchRepDivisionCohort(rows: BranchArrivalRow[]): BranchRepDivisionMetricRow[] {
+  return aggregateBranchRepDivision(rows, COHORT_METRICS);
+}
+
 export function aggregateBranchRepDivisionClosings(rows: BranchClosingRow[]): BranchRepDivisionMetricRow[] {
   return aggregateBranchRepDivision(rows, [
     { metric: "closings", valueOf: () => 1 },

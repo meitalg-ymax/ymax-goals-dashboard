@@ -118,6 +118,13 @@ export function DataOpsBar({ lastUpdated, month }: { lastUpdated: LastUpdated; m
       <div className="data-ops-buttons">
         <UploadButton label="עדכון כסף ראפיד" endpoint="/api/import/rapid-sales" busy={busy} onStart={() => setBusy(true)} onDone={handleDone} />
         <UploadButton label="עדכון ירוקים" endpoint="/api/import/referrals" busy={busy} onStart={() => setBusy(true)} onDone={handleDone} />
+        <UploadButton
+          label="עדכון תוכניות טיפול"
+          endpoint="/api/import/treatment-plans"
+          busy={busy}
+          onStart={() => setBusy(true)}
+          onDone={handleDone}
+        />
         <ActionButton
           label="💰 עדכון תקציב שנוצל"
           busyLabel="מעדכן..."
@@ -138,6 +145,7 @@ export function DataOpsBar({ lastUpdated, month }: { lastUpdated: LastUpdated; m
       <div className="data-ops-status">
         <span>כסף ראפיד: {formatWhen(lastUpdated.rapidSales)}</span>
         <span>ירוקים: {formatWhen(lastUpdated.referrals)}</span>
+        <span>תוכניות טיפול: {formatWhen(lastUpdated.treatmentPlans ?? null)}</span>
         <span>תקציב: {formatWhen(lastUpdated.budget)}</span>
         <span>Zoho: {formatWhen(lastUpdated.zohoSync)}</span>
       </div>

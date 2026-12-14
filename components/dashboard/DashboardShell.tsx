@@ -11,8 +11,8 @@ import { RevenueTypePie } from "@/components/dashboard/RevenueTypePie";
 import { RevenueByDivisionPie } from "@/components/dashboard/RevenueByDivisionPie";
 import { RapidCategoryBreakdown } from "@/components/dashboard/RapidCategoryBreakdown";
 import { LeadsByDateTab } from "@/components/dashboard/LeadsByDateTab";
-import { BranchTab } from "@/components/dashboard/BranchTab";
-import { RepsTab } from "@/components/dashboard/RepsTab";
+import { BranchReportTab } from "@/components/dashboard/BranchReportTab";
+import { ConsultantReportTab } from "@/components/dashboard/ConsultantReportTab";
 import { DataOpsBar } from "@/components/dashboard/DataOpsBar";
 import { TypeBreakdownCard } from "@/components/dashboard/TypeBreakdownCard";
 import type { DashboardData } from "@/lib/dashboard/getDashboardData";
@@ -185,21 +185,24 @@ export function DashboardShell({ data, month }: { data: DashboardData; month: st
       {activeGroup === "leads" && <LeadsByDateTab mailingTags={data.mailingTags} monthLabel={data.monthLabel} />}
 
       {activeGroup === "branches" && (
-        <BranchTab
-          branchMetrics={data.branchMetrics}
+        <BranchReportTab
+          reports={data.branchReports}
           branchDivisionMetrics={data.branchDivisionMetrics}
-          branchChannelMetrics={data.branchChannelMetrics}
-          branchRepMetrics={data.branchRepMetrics}
-          rapidRevenueByBranch={data.rapidRevenueByBranch}
+          rapidRepDivisionRevenue={data.rapidRepDivisionRevenue}
           rapidRepRevenueByBranch={data.rapidRepRevenueByBranch}
+          workDaysElapsed={data.workDaysElapsed}
+          workDaysInMonth={data.workDaysInMonth}
+          asOf={data.asOf}
         />
       )}
 
       {activeGroup === "reps" && (
-        <RepsTab
+        <ConsultantReportTab
+          reports={data.branchReports}
           repDivisionMetrics={data.repDivisionMetrics}
-          rapidRepDivisionRevenue={data.rapidRepDivisionRevenue}
-          branchMetrics={data.branchMetrics}
+          rapidRepRevenueByBranch={data.rapidRepRevenueByBranch}
+          workDaysElapsed={data.workDaysElapsed}
+          workDaysInMonth={data.workDaysInMonth}
         />
       )}
 

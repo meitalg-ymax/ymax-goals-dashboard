@@ -33,6 +33,8 @@ import {
   aggregateBranchRepClosings,
   aggregateBranchRepDivisionArrivals,
   aggregateBranchRepDivisionClosings,
+  aggregateBranchDivisionCohort,
+  aggregateBranchRepDivisionCohort,
   classifyChannel,
   CHANNELS,
   type MetricRow,
@@ -276,6 +278,7 @@ async function syncRange(
     ...aggregateBranchDivisionArrivals(branchArrivalRows),
     ...aggregateBranchDivisionCoordinations(branchCoordinationRows),
     ...aggregateBranchDivisionClosings(branchClosingRows),
+    ...aggregateBranchDivisionCohort(branchArrivalRows),
     ...byChannel(branchArrivalRows, aggregateBranchDivisionArrivals),
     ...byChannel(branchCoordinationRows, aggregateBranchDivisionCoordinations),
     ...byChannel(branchClosingRows, aggregateBranchDivisionClosings),
@@ -323,6 +326,7 @@ async function syncRange(
   const branchRepDivisionMetrics = [
     ...aggregateBranchRepDivisionArrivals(branchArrivalRows),
     ...aggregateBranchRepDivisionClosings(branchClosingRows),
+    ...aggregateBranchRepDivisionCohort(branchArrivalRows),
   ];
   const { error: deleteRepDivisionError } = await supabase
     .from("zoho_branch_rep_division_metrics")
