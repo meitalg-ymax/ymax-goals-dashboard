@@ -112,14 +112,23 @@ export function DivisionDetailTable({
   const leadsFO = metrics.leads_funded + metrics.leads_organic;
   const leadsFOTarget = t("leads_funded") + t("leads_organic");
 
+  // Main rows = תיאומים by consultation time (1st→yesterday) and closings out of
+  // this month's arrivals; calendar-booked coordinations and all closings this
+  // month are the secondary ↳ rows. Same split as DivisionRealCard.
+  const hasNew = metrics.meetings_due_funded_organic !== undefined;
+  const coordFO = metrics.meetings_due_funded_organic ?? metrics.coordinations_funded_organic;
+  const coordMail = metrics.meetings_due_mailing ?? metrics.coordinations_mailing;
+  const closeFO = metrics.closings_from_arrivals_funded_organic ?? metrics.closings_funded_organic;
+  const closeMail = metrics.closings_from_arrivals_mailing ?? metrics.closings_mailing;
+
   const convLeadArrivalFO = leadsFO > 0 ? (metrics.arrivals_funded_organic / leadsFO) * 100 : 0;
   const convArrivalClosingFO =
-    metrics.arrivals_funded_organic > 0 ? (metrics.closings_funded_organic / metrics.arrivals_funded_organic) * 100 : 0;
+    metrics.arrivals_funded_organic > 0 ? (closeFO / metrics.arrivals_funded_organic) * 100 : 0;
   const avgDealFO = metrics.closings_funded_organic > 0 ? metrics.revenue_funded_organic / metrics.closings_funded_organic : 0;
 
   const convLeadArrivalMail = metrics.leads_mailing > 0 ? (metrics.arrivals_mailing / metrics.leads_mailing) * 100 : 0;
   const convArrivalClosingMail =
-    metrics.arrivals_mailing > 0 ? (metrics.closings_mailing / metrics.arrivals_mailing) * 100 : 0;
+    metrics.arrivals_mailing > 0 ? (closeMail / metrics.arrivals_mailing) * 100 : 0;
   const avgDealMail = metrics.closings_mailing > 0 ? metrics.revenue_mailing / metrics.closings_mailing : 0;
 
   // ספה ושדרוגים actual is passed in already computed (Rapid's category total
@@ -151,13 +160,13 @@ export function DivisionDetailTable({
       <PacedRow label="לידים אורגני" result={calendar(metrics.leads_organic, t("leads_organic"))} />
       <PlainRow label="לידים לא תקינים (ממומן)" value={metrics.invalid_leads_funded} />
       <PacedRow
-        label="תיאומים ממומן+אורגני"
-        result={workday(metrics.coordinations_funded_organic, t("coordinations_funded_organic"))}
+        label={hasNew ? "תיאומים ממומן+אורגני (לפי זמן פגישת ייעוץ, עד אתמול)" : "תיאומים ממומן+אורגני"}
+        result={workday(coordFO, t("coordinations_funded_organic"))}
       />
-      <PlainRow label="↳ מתוך זה ממומן" value={metrics.coordinations_funded} />
-      <PlainRow label="↳ מתוך זה אורגני" value={metrics.coordinations_organic} />
-      {metrics.meetings_due_funded_organic !== undefined && (
-        <PlainRow label="↳ לפי זמן פגישת ייעוץ (עד אתמול)" value={metrics.meetings_due_funded_organic} />
+      <PlainRow label="↳ מתוך זה ממומן" value={metrics.meetings_due_funded ?? metrics.coordinations_funded} />
+      <PlainRow label="↳ מתוך זה אורגני" value={metrics.meetings_due_organic ?? metrics.coordinations_organic} />
+      {hasNew && (
+        <PlainRow label="↳ תיאומים ביומן החודש (כולל עתידיים)" value={metrics.coordinations_funded_organic} />
       )}
       <PacedRow
         label="הגעות ממומן+אורגני"
@@ -171,11 +180,14 @@ export function DivisionDetailTable({
         target={t("conversion_lead_arrival_funded_organic")}
         actual={convLeadArrivalFO}
       />
-      <PacedRow label="סגירות ממומן+אורגני" result={workday(metrics.closings_funded_organic, t("closings_funded_organic"))} />
-      <PlainRow label="↳ מתוך זה ממומן" value={metrics.closings_funded} />
-      <PlainRow label="↳ מתוך זה אורגני" value={metrics.closings_organic} />
-      {metrics.closings_from_arrivals_funded_organic !== undefined && (
-        <PlainRow label="↳ מתוך הגעות החודש" value={metrics.closings_from_arrivals_funded_organic} />
+      <PacedRow
+        label={hasNew ? "סגירות ממומן+אורגני מתוך הגעות החודש" : "סגירות ממומן+אורגני"}
+        result={workday(closeFO, t("closings_funded_organic"))}
+      />
+      <PlainRow label="↳ מתוך זה ממומן" value={metrics.closings_from_arrivals_funded ?? metrics.closings_funded} />
+      <PlainRow label="↳ מתוך זה אורגני" value={metrics.closings_from_arrivals_organic ?? metrics.closings_organic} />
+      {hasNew && (
+        <PlainRow label="↳ סגירות סה״כ החודש (כולל מחודש קודם)" value={metrics.closings_funded_organic} />
       )}
       <RatioRow
         label="% סגירה (ממומן+אורגני)"
@@ -193,16 +205,18 @@ export function DivisionDetailTable({
 
       <SectionHeader label="דיוור" />
       <PacedRow label="לידים דיוור" result={calendar(metrics.leads_mailing, t("leads_mailing"))} bold />
-      <PacedRow label="תיאומים דיוור" result={workday(metrics.coordinations_mailing, t("coordinations_mailing"))} />
-      {metrics.meetings_due_mailing !== undefined && (
-        <PlainRow label="↳ לפי זמן פגישת ייעוץ (עד אתמול)" value={metrics.meetings_due_mailing} />
-      )}
+      <PacedRow
+        label={hasNew ? "תיאומים דיוור (לפי זמן פגישת ייעוץ, עד אתמול)" : "תיאומים דיוור"}
+        result={workday(coordMail, t("coordinations_mailing"))}
+      />
+      {hasNew && <PlainRow label="↳ תיאומים ביומן החודש (כולל עתידיים)" value={metrics.coordinations_mailing} />}
       <PacedRow label="הגעות דיוור" result={workday(metrics.arrivals_mailing, t("arrivals_mailing"))} />
       <RatioRow label="% המרה ליד→הגעה (דיוור)" target={t("conversion_lead_arrival_mailing")} actual={convLeadArrivalMail} />
-      <PacedRow label="סגירות דיוור" result={workday(metrics.closings_mailing, t("closings_mailing"))} />
-      {metrics.closings_from_arrivals_mailing !== undefined && (
-        <PlainRow label="↳ מתוך הגעות החודש" value={metrics.closings_from_arrivals_mailing} />
-      )}
+      <PacedRow
+        label={hasNew ? "סגירות דיוור מתוך הגעות החודש" : "סגירות דיוור"}
+        result={workday(closeMail, t("closings_mailing"))}
+      />
+      {hasNew && <PlainRow label="↳ סגירות סה״כ החודש (כולל מחודש קודם)" value={metrics.closings_mailing} />}
       <RatioRow
         label="% סגירה (דיוור)"
         target={t("conversion_arrival_closing_mailing")}

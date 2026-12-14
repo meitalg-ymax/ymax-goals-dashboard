@@ -51,27 +51,45 @@ export function DivisionRealCard({
   const revenueMail = metrics.revenue_mailing;
   const avgDealMailActual = closingsMail > 0 ? revenueMail / closingsMail : 0;
 
+  // Main funnel numbers (Meital, Dec 2026): תיאומים = meetings by consultation
+  // time, 1st to yesterday (meetings_due_*); סגירות = closings out of THIS
+  // month's arrivals (closings_from_arrivals_*). Calendar-booked coordinations
+  // (incl. future meetings) and all closings this month move to a secondary row
+  // under each stage. Falls back to the old numbers for months synced before
+  // the new metrics existed. Money / avg deal stay on all closings this month.
+  const hasNewCounts = metrics.meetings_due_funded_organic !== undefined;
+  const coordFO = metrics.meetings_due_funded_organic ?? metrics.coordinations_funded_organic;
+  const coordFunded = metrics.meetings_due_funded ?? metrics.coordinations_funded;
+  const coordOrganic = metrics.meetings_due_organic ?? metrics.coordinations_organic;
+  const coordMail = metrics.meetings_due_mailing ?? metrics.coordinations_mailing;
+  const closeFO = metrics.closings_from_arrivals_funded_organic ?? closingsFO;
+  const closeFunded = metrics.closings_from_arrivals_funded ?? metrics.closings_funded;
+  const closeOrganic = metrics.closings_from_arrivals_organic ?? metrics.closings_organic;
+  const closeMail = metrics.closings_from_arrivals_mailing ?? closingsMail;
+
   const targetLeadsFO = targets.leads_funded + targets.leads_organic;
   const leadsFOKadav = calcLeadsKadav(leadsFO, targetLeadsFO || undefined, daysElapsed, daysInMonth);
   // תיאומים has no row in the targets workbook -- no target to compare
   // against, just the paced קד"ב projection, same as every other target-less
   // metric in this dashboard.
-  const coordinationsFOKadav = calcWorkdayKadav(metrics.coordinations_funded_organic, undefined, workDaysElapsed, workDaysInMonth);
+  const coordinationsFOKadav = calcWorkdayKadav(coordFO, undefined, workDaysElapsed, workDaysInMonth);
   const arrivalsFOKadav = calcWorkdayKadav(arrivalsFO, targets.arrivals_funded_organic || undefined, workDaysElapsed, workDaysInMonth);
-  const closingsFOKadav = calcWorkdayKadav(closingsFO, targets.closings_funded_organic || undefined, workDaysElapsed, workDaysInMonth);
+  const closingsFOKadav = calcWorkdayKadav(closeFO, targets.closings_funded_organic || undefined, workDaysElapsed, workDaysInMonth);
   const revenueFOKadav = calcWorkdayKadav(revenueFO, targets.revenue_funded_organic || undefined, workDaysElapsed, workDaysInMonth);
 
   const leadsMailKadav = calcLeadsKadav(leadsMail, targets.leads_mailing || undefined, daysElapsed, daysInMonth);
-  const coordinationsMailKadav = calcWorkdayKadav(metrics.coordinations_mailing, undefined, workDaysElapsed, workDaysInMonth);
+  const coordinationsMailKadav = calcWorkdayKadav(coordMail, undefined, workDaysElapsed, workDaysInMonth);
   const arrivalsMailKadav = calcWorkdayKadav(arrivalsMail, targets.arrivals_mailing || undefined, workDaysElapsed, workDaysInMonth);
-  const closingsMailKadav = calcWorkdayKadav(closingsMail, targets.closings_mailing || undefined, workDaysElapsed, workDaysInMonth);
+  const closingsMailKadav = calcWorkdayKadav(closeMail, targets.closings_mailing || undefined, workDaysElapsed, workDaysInMonth);
   const revenueMailKadav = calcWorkdayKadav(revenueMail, targets.revenue_mailing || undefined, workDaysElapsed, workDaysInMonth);
 
   const totalLeads = leadsFO + leadsMail;
   const totalCoordinations = metrics.coordinations_funded_organic + metrics.coordinations_mailing;
-  const coordinationsKadav = calcWorkdayKadav(totalCoordinations, undefined, workDaysElapsed, workDaysInMonth);
+  const mainCoordinations = coordFO + coordMail;
+  const coordinationsKadav = calcWorkdayKadav(mainCoordinations, undefined, workDaysElapsed, workDaysInMonth);
   const totalArrivals = arrivalsFO + arrivalsMail;
   const totalClosings = closingsFO + closingsMail;
+  const mainClosings = closeFO + closeMail;
   const totalRevenueCRM = revenueFO + revenueMail;
 
   const targetLeads = targetLeadsFO + targets.leads_mailing;
@@ -81,7 +99,7 @@ export function DivisionRealCard({
   const arrivalsKadav = calcWorkdayKadav(totalArrivals, targetArrivals || undefined, workDaysElapsed, workDaysInMonth);
 
   const targetClosings = targets.closings_funded_organic + targets.closings_mailing;
-  const closingsKadav = calcWorkdayKadav(totalClosings, targetClosings || undefined, workDaysElapsed, workDaysInMonth);
+  const closingsKadav = calcWorkdayKadav(mainClosings, targetClosings || undefined, workDaysElapsed, workDaysInMonth);
 
   const targetRevenue = targets.revenue_funded_organic + targets.revenue_mailing;
   const revenueKadav = calcWorkdayKadav(totalRevenueCRM, targetRevenue || undefined, workDaysElapsed, workDaysInMonth);
@@ -163,28 +181,21 @@ export function DivisionRealCard({
         <p className="section-label">
           המשפך הכללי — כל הערוצים ביחד
         </p>
-        <FunnelShape leads={totalLeads} arrivals={totalArrivals} closings={totalClosings} />
+        <FunnelShape leads={totalLeads} arrivals={totalArrivals} closings={mainClosings} />
         <StageBlock title="לידים" result={leadsKadav} />
-        <StageBlock title="תיאומים" note={`(${pct(totalCoordinations, totalLeads)} מהלידים)`} result={coordinationsKadav} />
-        <MeetingsDue
-          due={
-            metrics.meetings_due_funded_organic === undefined
-              ? undefined
-              : metrics.meetings_due_funded_organic + (metrics.meetings_due_mailing ?? 0)
-          }
-          arrivals={totalArrivals}
+        <StageBlock
+          title={hasNewCounts ? "תיאומים (לפי זמן פגישת ייעוץ, עד אתמול)" : "תיאומים"}
+          note={hasNewCounts ? `(${pct(totalArrivals, mainCoordinations)} הגיעו)` : `(${pct(mainCoordinations, totalLeads)} מהלידים)`}
+          result={coordinationsKadav}
         />
+        {hasNewCounts && <SecondaryRow label="תיאומים ביומן החודש (כולל פגישות עתידיות)" value={totalCoordinations} />}
         <StageBlock title="הגעות" note={`(${pct(totalArrivals, totalLeads)} מהלידים)`} result={arrivalsKadav} />
-        <StageBlock title="סגירות" note={`(${pct(totalClosings, totalArrivals)} מהמגיעות)`} result={closingsKadav} />
-        <ClosingsSplit
-          total={totalClosings}
-          arrivals={totalArrivals}
-          fromArrivals={
-            metrics.closings_from_arrivals_funded_organic === undefined
-              ? undefined
-              : metrics.closings_from_arrivals_funded_organic + (metrics.closings_from_arrivals_mailing ?? 0)
-          }
+        <StageBlock
+          title={hasNewCounts ? "סגירות מתוך הגעות החודש" : "סגירות"}
+          note={`(${pct(mainClosings, totalArrivals)} מהמגיעות)`}
+          result={closingsKadav}
         />
+        {hasNewCounts && <ClosingsTotalRow total={totalClosings} fromArrivals={mainClosings} />}
         <MoneyOutcome
           title="כסף (CRM)"
           result={revenueKadav}
@@ -205,30 +216,32 @@ export function DivisionRealCard({
                 {formatNumber(metrics.leads_funded)} ממומן · {formatNumber(metrics.leads_organic)} אורגני
               </span>
             </p>
-            <FunnelShape leads={leadsFO} arrivals={arrivalsFO} closings={closingsFO} />
+            <FunnelShape leads={leadsFO} arrivals={arrivalsFO} closings={closeFO} />
             <StageBlock title="לידים" result={leadsFOKadav} />
             <StageBlock
-              title="תיאומים"
-              note={`(${pct(metrics.coordinations_funded_organic, leadsFO)} מהלידים)`}
+              title={hasNewCounts ? "תיאומים (לפי זמן פגישת ייעוץ, עד אתמול)" : "תיאומים"}
+              note={hasNewCounts ? `(${pct(arrivalsFO, coordFO)} הגיעו)` : `(${pct(coordFO, leadsFO)} מהלידים)`}
               result={coordinationsFOKadav}
             />
             <p className="money-avg" style={{ margin: "-6px 0 0" }}>
-              מתוך זה: {formatNumber(metrics.coordinations_funded)} ממומן · {formatNumber(metrics.coordinations_organic)} אורגני
+              מתוך זה: {formatNumber(coordFunded)} ממומן · {formatNumber(coordOrganic)} אורגני
             </p>
-            <MeetingsDue due={metrics.meetings_due_funded_organic} arrivals={arrivalsFO} />
+            {hasNewCounts && (
+              <SecondaryRow label="תיאומים ביומן החודש (כולל פגישות עתידיות)" value={metrics.coordinations_funded_organic} />
+            )}
             <StageBlock title="הגעות" note={`(${pct(arrivalsFO, leadsFO)} מהלידים)`} result={arrivalsFOKadav} />
             <p className="money-avg" style={{ margin: "-6px 0 0" }}>
               מתוך זה: {formatNumber(metrics.arrivals_funded)} ממומן · {formatNumber(metrics.arrivals_organic)} אורגני
             </p>
-            <StageBlock title="סגירות" note={`(${pct(closingsFO, arrivalsFO)} מהמגיעות)`} result={closingsFOKadav} />
-            <p className="money-avg" style={{ margin: "-6px 0 0" }}>
-              מתוך זה: {formatNumber(metrics.closings_funded)} ממומן · {formatNumber(metrics.closings_organic)} אורגני
-            </p>
-            <ClosingsSplit
-              total={closingsFO}
-              arrivals={arrivalsFO}
-              fromArrivals={metrics.closings_from_arrivals_funded_organic}
+            <StageBlock
+              title={hasNewCounts ? "סגירות מתוך הגעות החודש" : "סגירות"}
+              note={`(${pct(closeFO, arrivalsFO)} מהמגיעות)`}
+              result={closingsFOKadav}
             />
+            <p className="money-avg" style={{ margin: "-6px 0 0" }}>
+              מתוך זה: {formatNumber(closeFunded)} ממומן · {formatNumber(closeOrganic)} אורגני
+            </p>
+            {hasNewCounts && <ClosingsTotalRow total={closingsFO} fromArrivals={closeFO} />}
             <MoneyOutcome
               title="כסף"
               result={revenueFOKadav}
@@ -242,17 +255,23 @@ export function DivisionRealCard({
               דיוור
               <span className="sub">ערוץ שני, נפרד מהממומן</span>
             </p>
-            <FunnelShape leads={leadsMail} arrivals={arrivalsMail} closings={closingsMail} />
+            <FunnelShape leads={leadsMail} arrivals={arrivalsMail} closings={closeMail} />
             <StageBlock title="לידים" result={leadsMailKadav} />
             <StageBlock
-              title="תיאומים"
-              note={`(${pct(metrics.coordinations_mailing, leadsMail)} מהלידים)`}
+              title={hasNewCounts ? "תיאומים (לפי זמן פגישת ייעוץ, עד אתמול)" : "תיאומים"}
+              note={hasNewCounts ? `(${pct(arrivalsMail, coordMail)} הגיעו)` : `(${pct(coordMail, leadsMail)} מהלידים)`}
               result={coordinationsMailKadav}
             />
-            <MeetingsDue due={metrics.meetings_due_mailing} arrivals={arrivalsMail} />
+            {hasNewCounts && (
+              <SecondaryRow label="תיאומים ביומן החודש (כולל פגישות עתידיות)" value={metrics.coordinations_mailing} />
+            )}
             <StageBlock title="הגעות" note={`(${pct(arrivalsMail, leadsMail)} מהלידים)`} result={arrivalsMailKadav} />
-            <StageBlock title="סגירות" note={`(${pct(closingsMail, arrivalsMail)} מהמגיעות)`} result={closingsMailKadav} />
-            <ClosingsSplit total={closingsMail} arrivals={arrivalsMail} fromArrivals={metrics.closings_from_arrivals_mailing} />
+            <StageBlock
+              title={hasNewCounts ? "סגירות מתוך הגעות החודש" : "סגירות"}
+              note={`(${pct(closeMail, arrivalsMail)} מהמגיעות)`}
+              result={closingsMailKadav}
+            />
+            {hasNewCounts && <ClosingsTotalRow total={closingsMail} fromArrivals={closeMail} />}
             <MoneyOutcome
               title="כסף"
               result={revenueMailKadav}
@@ -413,38 +432,36 @@ export function DivisionRealCard({
   );
 }
 
-// Under each תיאומים stage: the stage's number is appointments BOOKED this
-// month (field91, the meeting itself may be in the future); this adds the
-// meetings that were DUE so far by consultation time (field13, 1st to
-// yesterday, any status) and how many of them arrived.
-function MeetingsDue({ due, arrivals }: { due: number | undefined; arrivals: number }) {
-  if (due === undefined) return null;
+// Secondary row under a main stage: same row style as the budget/cost-per-lead
+// table, so it reads as a real number and not a footnote.
+function SecondaryRow({ label, value, extra }: { label: string; value: number; extra?: string }) {
   return (
-    <p className="money-avg" style={{ margin: "-6px 0 0" }}>
-      התיאומים למעלה = מה שנקבע ביומן החודש (גם פגישות עתידיות) · לפי זמן פגישת ייעוץ עד אתמול: {formatNumber(due)} (
-      {pct(arrivals, due)} הגיעו)
-    </p>
+    <div className="conv-table" style={{ marginTop: -4 }}>
+      <div className="conv-row">
+        <span className="cv-label">{label}</span>
+        <div className="cv-val">
+          <span className="cv-num">{formatNumber(value)}</span>
+          <span className="cv-tag">ביצוע</span>
+        </div>
+        {extra && (
+          <div className="cv-val">
+            <span className="cv-tag">{extra}</span>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
-// Under each סגירות stage: the stage's number is all closings this month
-// (deal date in the month, even if the lead / arrival is from an earlier
-// month); this adds how many of THIS month's arrivals closed, and the rest.
-function ClosingsSplit({
-  total,
-  arrivals,
-  fromArrivals,
-}: {
-  total: number;
-  arrivals: number;
-  fromArrivals: number | undefined;
-}) {
-  if (fromArrivals === undefined) return null;
+// Under each סגירות stage: all closings this month (deal date in the month,
+// even if the lead / arrival is from an earlier month).
+function ClosingsTotalRow({ total, fromArrivals }: { total: number; fromArrivals: number }) {
   return (
-    <p className="money-avg" style={{ margin: "-6px 0 0" }}>
-      סה״כ סגירות החודש: {formatNumber(total)} · מתוך הגעות החודש: {formatNumber(fromArrivals)} (
-      {pct(fromArrivals, arrivals)} מהמגיעות) · מהגעות/לידים מחודש קודם: {formatNumber(Math.max(0, total - fromArrivals))}
-    </p>
+    <SecondaryRow
+      label="סגירות סה״כ החודש (כולל מהגעות/לידים מחודש קודם)"
+      value={total}
+      extra={`מחודש קודם: ${formatNumber(Math.max(0, total - fromArrivals))}`}
+    />
   );
 }
 
