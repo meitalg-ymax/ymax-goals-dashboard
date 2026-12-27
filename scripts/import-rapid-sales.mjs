@@ -70,6 +70,24 @@ function monthFromTitle(title) {
   return `${yyyy}-${mm}-01`;
 }
 
+// Columns by header name (row 2): Rapid added "מחירון" in Dec-2026, shifting
+// every column after it -- fixed indexes made סה"כ read as כמות. Kept in sync
+// by hand with lib/imports/rapidSales.ts.
+function salesReportColumns(header) {
+  const h = (header ?? []).map((x) => String(x).trim());
+  const find = (re, name) => {
+    const i = h.findIndex((x) => re.test(x));
+    if (i === -1) throw new Error(`Missing column "${name}" in header: ${JSON.stringify(h)}`);
+    return i;
+  };
+  return {
+    branch: find(/^סניף$/, "סניף"),
+    category: find(/^קטגוריה$/, "קטגוריה"),
+    rep: find(/^צוות מכירות$/, "צוות מכירות"),
+    total: find(/^סה["'״]{1,2}כ$/, 'סה"כ'),
+  };
+}
+
 function parseReport(filePath) {
   const wb = XLSX.readFile(filePath);
   const ws = wb.Sheets["SalesReport"];
@@ -80,6 +98,7 @@ function parseReport(filePath) {
   if (!month) throw new Error(`Could not parse date range from title row: ${rows[0][0]}`);
 
   const dataRows = rows.slice(3).filter((r) => r.length && r[0] !== "");
+  const col = salesReportColumns(rows[2]);
 
   const rawTotals = new Map(); // raw קטגוריה -> sum
   const rawBranchTotals = new Map(); // branch -> sum
@@ -90,15 +109,15 @@ function parseReport(filePath) {
   // "יועצות" tab -- kept in sync by hand with lib/imports/rapidSales.ts.
   const rawBranchRepDivisionTotals = new Map(); // "branch||rep||division" -> sum
   for (const r of dataRows) {
-    const category = r[2];
-    const total = Number(r[15]) || 0;
+    const category = r[col.category];
+    const total = Number(r[col.total]) || 0;
     rawTotals.set(category, (rawTotals.get(category) ?? 0) + total);
 
-    const branch = classifyBranch(String(r[0]));
+    const branch = classifyBranch(String(r[col.branch]));
     if (branch) {
       rawBranchTotals.set(branch, (rawBranchTotals.get(branch) ?? 0) + total);
 
-      const rep = String(r[12] ?? "").trim();
+      const rep = String(r[col.rep] ?? "").trim();
       if (rep) {
         const key = `${branch}||${rep}`;
         rawBranchRepTotals.set(key, (rawBranchRepTotals.get(key) ?? 0) + total);

@@ -72,11 +72,26 @@ export function parseRapidSalesReport(buffer: Buffer): ParsedRapidSales {
   if (!month) throw new Error(`Could not parse date range from title row: ${rows[0][0]}`);
 
   const dataRows = rows.slice(3).filter((r) => r.length && r[0] !== "");
+  // Columns by header name (row 2): Rapid added "מחירון" in Dec-2026, shifting
+  // every column after it -- fixed indexes made סה"כ read as כמות. Kept in
+  // sync by hand with scripts/import-rapid-sales.mjs.
+  const h = ((rows[2] ?? []) as unknown[]).map((x) => String(x).trim());
+  const find = (re: RegExp, name: string) => {
+    const i = h.findIndex((x) => re.test(x));
+    if (i === -1) throw new Error(`Missing column "${name}" in header: ${JSON.stringify(h)}`);
+    return i;
+  };
+  const col = {
+    branch: find(/^סניף$/, "סניף"),
+    category: find(/^קטגוריה$/, "קטגוריה"),
+    rep: find(/^צוות מכירות$/, "צוות מכירות"),
+    total: find(/^סה["'״]{1,2}כ$/, 'סה"כ'),
+  };
   const lines: SaleLine[] = dataRows.map((r) => ({
-    category: String(r[2]),
-    total: Number(r[15]) || 0,
-    branchName: String(r[0]),
-    rep: String(r[12] ?? "").trim(),
+    category: String(r[col.category]),
+    total: Number(r[col.total]) || 0,
+    branchName: String(r[col.branch]),
+    rep: String(r[col.rep] ?? "").trim(),
   }));
   return { month, ...aggregateSaleLines(lines), hasReps: true, rowCount: dataRows.length };
 }
